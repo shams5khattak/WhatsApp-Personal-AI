@@ -1,0 +1,34 @@
+{
+  "project_info": {
+    "project_number": "YOUR_FIREBASE_PROJECT_NUMBER",
+    "project_id": "ai-studio-whatsapppersonal-cad63182-17f2-4d3c-adbb-d0857c69ea01",
+    "storage_bucket": "ai-studio-whatsapppersonal-cad63182-17f2-4d3c-adbb-d0857c69ea01.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:YOUR_FIREBASE_PROJECT_NUMBER:android:YOUR_ANDROID_APP_ID",
+        "android_client_info": {
+          "package_name": "com.whatsapppersonalai.companion"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "YOUR_WEB_OAUTH_CLIENT_ID.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "REPLACE_WITH_FIREBASE_ANDROID_API_KEY_FROM_CONSOLE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

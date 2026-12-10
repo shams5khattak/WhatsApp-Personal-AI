@@ -1,0 +1,932 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Manrope", system-ui, -apple-system, sans-serif;
+  --font-serif-luxury: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Manrope", "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-urdu: "Noto Nastaliq Urdu", "Manrope", system-ui, sans-serif;
+}
+
+/* ============================================================================
+   12 DISTINCT 8+ COLOR COORDINATED LUXURY THEME SYSTEMS
+   Each theme defines separated color roles for Primary Canvas, Navigation Canvas,
+   Card Surface, Elevated/Modal Surface, Input Surface, Primary & Secondary
+   Accents, Info/Tertiary Accent, Borders, Typography, and Semantic Status.
+   ============================================================================ */
+
+/* 1. Luxury Obsidian — Deep black, charcoal, champagne gold, platinum, muted bronze & silver */
+:root,
+[data-theme="luxury_obsidian"] {
+  --lux-bg: #08090C;
+  --lux-bg-secondary: #111319;
+  --lux-surface: #171A23;
+  --lux-surface-elevated: #202431;
+  --lux-surface-interactive: #272C3B;
+  --lux-input-bg: #0D1016;
+  --lux-primary: #D4B46A;
+  --lux-primary-ink: #0B0905;
+  --lux-secondary: #9C7A4C;
+  --lux-secondary-ink: #F9F4E8;
+  --lux-tertiary: #88A6CC;
+  --lux-info: #88A6CC;
+  --lux-info-ink: #08121E;
+  --lux-border: #343946;
+  --lux-border-strong: #4A5163;
+  --lux-text: #F3EFE6;
+  --lux-muted: #9FA6B5;
+  --lux-success: #38B889;
+  --lux-success-btn: #1B7A58;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #DFAC54;
+  --lux-danger: #DF6C74;
+  --lux-danger-btn: #B83542;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(136, 166, 204, 0.13);
+  --lux-success-soft: rgba(56, 184, 137, 0.13);
+  --lux-warning-soft: rgba(223, 172, 84, 0.14);
+  --lux-danger-soft: rgba(223, 108, 116, 0.14);
+  --lux-table-header: #13161E;
+  --lux-table-hover: #1D212D;
+  --lux-chart-1: #D4B46A;
+  --lux-chart-2: #88A6CC;
+  --lux-chart-3: #9C7A4C;
+  --lux-bg-gradient: radial-gradient(circle at 14% 0%, rgba(212, 180, 106, 0.09), transparent 45%), linear-gradient(160deg, #08090C 0%, #0D0F14 55%, #141720 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #111319 0%, #0B0D12 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(17, 19, 25, 0.96) 0%, rgba(23, 26, 35, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #191D27 0%, #14171F 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #232836 0%, #1B1F2B 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #E2C67E 0%, #BA9246 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #242938 0%, #191D28 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(212, 180, 106, 0.18) 0%, rgba(156, 122, 76, 0.05) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(0, 0, 0, 0.85);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(0, 0, 0, 0.9);
+  --lux-glow: 0 10px 26px -12px rgba(212, 180, 106, 0.34);
+  color-scheme: dark;
+}
+
+/* 2. Midnight Sapphire — Midnight navy, royal blue, sapphire, ice blue, silver & subtle cyan */
+[data-theme="midnight_sapphire"] {
+  --lux-bg: #060B18;
+  --lux-bg-secondary: #0B142A;
+  --lux-surface: #111D3B;
+  --lux-surface-elevated: #182952;
+  --lux-surface-interactive: #1F3568;
+  --lux-input-bg: #091124;
+  --lux-primary: #60C5FA;
+  --lux-primary-ink: #041322;
+  --lux-secondary: #2EC4D6;
+  --lux-secondary-ink: #04171B;
+  --lux-tertiary: #3B6FE0;
+  --lux-info: #3B6FE0;
+  --lux-info-ink: #FFFFFF;
+  --lux-border: #283D6D;
+  --lux-border-strong: #3B5998;
+  --lux-text: #EAF2FF;
+  --lux-muted: #98B0D3;
+  --lux-success: #34D399;
+  --lux-success-btn: #127B58;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #F6B747;
+  --lux-danger: #F47272;
+  --lux-danger-btn: #C43342;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(59, 111, 224, 0.16);
+  --lux-success-soft: rgba(52, 211, 153, 0.13);
+  --lux-warning-soft: rgba(246, 183, 71, 0.14);
+  --lux-danger-soft: rgba(244, 114, 114, 0.15);
+  --lux-table-header: #0E1832;
+  --lux-table-hover: #17274E;
+  --lux-chart-1: #60C5FA;
+  --lux-chart-2: #2EC4D6;
+  --lux-chart-3: #3B6FE0;
+  --lux-bg-gradient: radial-gradient(circle at 18% 0%, rgba(96, 197, 250, 0.11), transparent 46%), linear-gradient(160deg, #060B18 0%, #091227 55%, #0F1D3D 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #0B142A 0%, #070D1D 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(11, 20, 42, 0.96) 0%, rgba(17, 29, 59, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #132144 0%, #0E1934 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #1B2E5B 0%, #142347 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #7AD3FC 0%, #2B9CE2 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #1E3261 0%, #142245 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(96, 197, 250, 0.2) 0%, rgba(46, 196, 214, 0.06) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(2, 6, 20, 0.9);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(2, 6, 20, 0.94);
+  --lux-glow: 0 10px 28px -12px rgba(96, 197, 250, 0.34);
+  color-scheme: dark;
+}
+
+/* 3. Graphite Platinum — Graphite, titanium, steel grey, platinum, brushed silver & dark charcoal */
+[data-theme="graphite_platinum"] {
+  --lux-bg: #0E1014;
+  --lux-bg-secondary: #161920;
+  --lux-surface: #1E222B;
+  --lux-surface-elevated: #272C37;
+  --lux-surface-interactive: #313745;
+  --lux-input-bg: #12141A;
+  --lux-primary: #E4E7EC;
+  --lux-primary-ink: #0E1014;
+  --lux-secondary: #9AA3B2;
+  --lux-secondary-ink: #0E1014;
+  --lux-tertiary: #7CA4D4;
+  --lux-info: #7CA4D4;
+  --lux-info-ink: #0B1420;
+  --lux-border: #373D4B;
+  --lux-border-strong: #4F576A;
+  --lux-text: #F8F9FA;
+  --lux-muted: #A4ACB9;
+  --lux-success: #3AC292;
+  --lux-success-btn: #1A7A58;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #E5A94C;
+  --lux-danger: #EA7474;
+  --lux-danger-btn: #BE373F;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(124, 164, 212, 0.14);
+  --lux-success-soft: rgba(58, 194, 146, 0.13);
+  --lux-warning-soft: rgba(229, 169, 76, 0.14);
+  --lux-danger-soft: rgba(234, 116, 116, 0.14);
+  --lux-table-header: #1A1D25;
+  --lux-table-hover: #252A35;
+  --lux-chart-1: #E4E7EC;
+  --lux-chart-2: #7CA4D4;
+  --lux-chart-3: #9AA3B2;
+  --lux-bg-gradient: radial-gradient(circle at 14% 0%, rgba(228, 231, 236, 0.06), transparent 44%), linear-gradient(160deg, #0E1014 0%, #14171D 55%, #1B1F27 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #161920 0%, #101218 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(22, 25, 32, 0.96) 0%, rgba(30, 34, 43, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #212630 0%, #1B1F27 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #2B313D 0%, #222731 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #F3F5F8 0%, #C6CDD8 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #2D323F 0%, #222630 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(228, 231, 236, 0.15) 0%, rgba(154, 163, 178, 0.04) 100%);
+  --lux-shadow-card: 0 10px 26px -18px rgba(0, 0, 0, 0.86);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(0, 0, 0, 0.92);
+  --lux-glow: 0 10px 24px -12px rgba(228, 231, 236, 0.24);
+  color-scheme: dark;
+}
+
+/* 4. Champagne Gold — Warm champagne, cream, muted gold, deep bronze, ivory & elegant brown */
+[data-theme="champagne_gold"] {
+  --lux-bg: #120D08;
+  --lux-bg-secondary: #1B140D;
+  --lux-surface: #241B12;
+  --lux-surface-elevated: #302418;
+  --lux-surface-interactive: #3D2E1F;
+  --lux-input-bg: #17110B;
+  --lux-primary: #E7C87D;
+  --lux-primary-ink: #160F06;
+  --lux-secondary: #BA8B4E;
+  --lux-secondary-ink: #FAF3E3;
+  --lux-tertiary: #C8A87A;
+  --lux-info: #C8A87A;
+  --lux-info-ink: #160F06;
+  --lux-border: #473626;
+  --lux-border-strong: #634C36;
+  --lux-text: #FAF3E3;
+  --lux-muted: #C2B097;
+  --lux-success: #43BC8E;
+  --lux-success-btn: #1B7A57;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #ECA748;
+  --lux-danger: #E6736D;
+  --lux-danger-btn: #BA3835;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(200, 168, 122, 0.14);
+  --lux-success-soft: rgba(67, 188, 142, 0.13);
+  --lux-warning-soft: rgba(236, 167, 72, 0.15);
+  --lux-danger-soft: rgba(230, 115, 109, 0.14);
+  --lux-table-header: #1F1710;
+  --lux-table-hover: #2C2116;
+  --lux-chart-1: #E7C87D;
+  --lux-chart-2: #BA8B4E;
+  --lux-chart-3: #C8A87A;
+  --lux-bg-gradient: radial-gradient(circle at 18% 0%, rgba(231, 200, 125, 0.11), transparent 46%), linear-gradient(160deg, #120D08 0%, #19120B 55%, #231910 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #1B140D 0%, #130E09 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(27, 20, 13, 0.96) 0%, rgba(36, 27, 18, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #271E14 0%, #20170F 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #35281B 0%, #291E14 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #F0D692 0%, #C99A48 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #3A2C1E 0%, #2A1F15 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(231, 200, 125, 0.19) 0%, rgba(186, 139, 78, 0.06) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(6, 3, 1, 0.88);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(6, 3, 1, 0.92);
+  --lux-glow: 0 10px 28px -12px rgba(231, 200, 125, 0.34);
+  color-scheme: dark;
+}
+
+/* 5. Premium Light Ivory — Warm ivory, soft beige, pearl white, champagne, taupe & espresso ink (Light) */
+[data-theme="premium_light_ivory"] {
+  --lux-bg: #F5F1E8;
+  --lux-bg-secondary: #EAE3D4;
+  --lux-surface: #FFFFFF;
+  --lux-surface-elevated: #FAF7F0;
+  --lux-surface-interactive: #EFE9DC;
+  --lux-input-bg: #FFFFFF;
+  --lux-primary: #8A6528;
+  --lux-primary-ink: #FFFFFF;
+  --lux-secondary: #6E5E4F;
+  --lux-secondary-ink: #FFFFFF;
+  --lux-tertiary: #2B6CB0;
+  --lux-info: #2B6CB0;
+  --lux-info-ink: #FFFFFF;
+  --lux-border: #D6CCB9;
+  --lux-border-strong: #B8AA92;
+  --lux-text: #1B1916;
+  --lux-muted: #5A554E;
+  --lux-success: #157A56;
+  --lux-success-btn: #157A56;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #A9610B;
+  --lux-danger: #B92B2B;
+  --lux-danger-btn: #B92B2B;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(43, 108, 176, 0.10);
+  --lux-success-soft: rgba(21, 122, 86, 0.10);
+  --lux-warning-soft: rgba(169, 97, 11, 0.11);
+  --lux-danger-soft: rgba(185, 43, 43, 0.10);
+  --lux-table-header: #F3EEE3;
+  --lux-table-hover: #F8F5EE;
+  --lux-chart-1: #8A6528;
+  --lux-chart-2: #6E5E4F;
+  --lux-chart-3: #2B6CB0;
+  --lux-bg-gradient: radial-gradient(circle at 14% 0%, rgba(138, 101, 40, 0.06), transparent 44%), linear-gradient(160deg, #F7F3EB 0%, #F1ECE1 55%, #EBE3D4 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #EDE6D7 0%, #E3DAC8 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(240, 234, 222, 0.96) 0%, rgba(250, 247, 240, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #FFFFFF 0%, #FCFBF8 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #FAF7F0 0%, #F3EDE1 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #9C732F 0%, #76541F 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #F6F2E9 0%, #E9E1D2 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(138, 101, 40, 0.14) 0%, rgba(110, 94, 79, 0.04) 100%);
+  --lux-shadow-card: 0 8px 22px -14px rgba(52, 42, 24, 0.14);
+  --lux-shadow-modal: 0 22px 44px -14px rgba(34, 26, 14, 0.24);
+  --lux-glow: 0 8px 22px -12px rgba(138, 101, 40, 0.28);
+  color-scheme: light;
+}
+
+/* 6. Royal Amethyst — Deep purple, plum, royal violet, lavender, soft lilac & silver */
+[data-theme="royal_amethyst"] {
+  --lux-bg: #0D0814;
+  --lux-bg-secondary: #150E22;
+  --lux-surface: #1E1532;
+  --lux-surface-elevated: #291D43;
+  --lux-surface-interactive: #342554;
+  --lux-input-bg: #120C1E;
+  --lux-primary: #C792FA;
+  --lux-primary-ink: #120821;
+  --lux-secondary: #8B5CF6;
+  --lux-secondary-ink: #FFFFFF;
+  --lux-tertiary: #E2CCFC;
+  --lux-info: #E2CCFC;
+  --lux-info-ink: #150A24;
+  --lux-border: #3C2D5E;
+  --lux-border-strong: #564085;
+  --lux-text: #F4EFFC;
+  --lux-muted: #B0A2CB;
+  --lux-success: #38C998;
+  --lux-success-btn: #167B59;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #F3B749;
+  --lux-danger: #F2728B;
+  --lux-danger-btn: #C43252;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(226, 204, 252, 0.13);
+  --lux-success-soft: rgba(56, 201, 152, 0.13);
+  --lux-warning-soft: rgba(243, 183, 73, 0.14);
+  --lux-danger-soft: rgba(242, 114, 139, 0.15);
+  --lux-table-header: #181029;
+  --lux-table-hover: #251B3E;
+  --lux-chart-1: #C792FA;
+  --lux-chart-2: #8B5CF6;
+  --lux-chart-3: #E2CCFC;
+  --lux-bg-gradient: radial-gradient(circle at 16% 0%, rgba(199, 146, 250, 0.12), transparent 46%), linear-gradient(160deg, #0D0814 0%, #140D21 55%, #1E1334 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #150E22 0%, #0E0817 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(21, 14, 34, 0.96) 0%, rgba(30, 21, 50, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #211738 0%, #1A122C 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #2D204B 0%, #23183A 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #D8B4FE 0%, #8B5CF6 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #322450 0%, #231839 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(199, 146, 250, 0.2) 0%, rgba(139, 92, 246, 0.06) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(6, 2, 14, 0.88);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(6, 2, 14, 0.93);
+  --lux-glow: 0 10px 28px -12px rgba(199, 146, 250, 0.35);
+  color-scheme: dark;
+}
+
+/* 7. Emerald Aurora — Forest green, dark teal, emerald, jade, mint, champagne & soft sage */
+[data-theme="emerald_aurora"] {
+  --lux-bg: #05110E;
+  --lux-bg-secondary: #0A1C17;
+  --lux-surface: #102822;
+  --lux-surface-elevated: #16362E;
+  --lux-surface-interactive: #1D453B;
+  --lux-input-bg: #081814;
+  --lux-primary: #3AD69C;
+  --lux-primary-ink: #041710;
+  --lux-secondary: #D4BA82;
+  --lux-secondary-ink: #171206;
+  --lux-tertiary: #2EC4B6;
+  --lux-info: #2EC4B6;
+  --lux-info-ink: #041716;
+  --lux-border: #234B40;
+  --lux-border-strong: #326B5B;
+  --lux-text: #EAF8F3;
+  --lux-muted: #96BCB0;
+  --lux-success: #3AD69C;
+  --lux-success-btn: #167A56;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #E5B558;
+  --lux-danger: #EC7476;
+  --lux-danger-btn: #BE373C;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(46, 196, 182, 0.14);
+  --lux-success-soft: rgba(58, 214, 156, 0.13);
+  --lux-warning-soft: rgba(229, 181, 88, 0.15);
+  --lux-danger-soft: rgba(236, 116, 118, 0.15);
+  --lux-table-header: #0C211C;
+  --lux-table-hover: #14322A;
+  --lux-chart-1: #3AD69C;
+  --lux-chart-2: #D4BA82;
+  --lux-chart-3: #2EC4B6;
+  --lux-bg-gradient: radial-gradient(circle at 18% 0%, rgba(58, 214, 156, 0.11), transparent 46%), linear-gradient(160deg, #05110E 0%, #091B16 55%, #0F2B23 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #0A1C17 0%, #06120F 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(10, 28, 23, 0.96) 0%, rgba(16, 40, 34, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #122E27 0%, #0D221D 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #193D34 0%, #132F28 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #62E3B1 0%, #1EA876 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #1C4238 0%, #132F27 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(58, 214, 156, 0.19) 0%, rgba(212, 186, 130, 0.06) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(1, 10, 8, 0.88);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(1, 10, 8, 0.93);
+  --lux-glow: 0 10px 28px -12px rgba(58, 214, 156, 0.32);
+  color-scheme: dark;
+}
+
+/* 8. Arctic Glacier — Ice blue, glacier white, steel blue, pale cyan, silver & deep navy (Light) */
+[data-theme="arctic_glacier"] {
+  --lux-bg: #E9F1F8;
+  --lux-bg-secondary: #DCE7F2;
+  --lux-surface: #FFFFFF;
+  --lux-surface-elevated: #F3F8FD;
+  --lux-surface-interactive: #E2ECF7;
+  --lux-input-bg: #FFFFFF;
+  --lux-primary: #1D5E91;
+  --lux-primary-ink: #FFFFFF;
+  --lux-secondary: #0E7C86;
+  --lux-secondary-ink: #FFFFFF;
+  --lux-tertiary: #3B82A6;
+  --lux-info: #3B82A6;
+  --lux-info-ink: #FFFFFF;
+  --lux-border: #C4D5E6;
+  --lux-border-strong: #9CB6D1;
+  --lux-text: #0F1E33;
+  --lux-muted: #465B75;
+  --lux-success: #0F7A5A;
+  --lux-success-btn: #0F7A5A;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #B45E09;
+  --lux-danger: #BE1E3E;
+  --lux-danger-btn: #BE1E3E;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(59, 130, 166, 0.11);
+  --lux-success-soft: rgba(15, 122, 90, 0.10);
+  --lux-warning-soft: rgba(180, 94, 9, 0.11);
+  --lux-danger-soft: rgba(190, 30, 62, 0.10);
+  --lux-table-header: #EFF5FB;
+  --lux-table-hover: #F5F9FD;
+  --lux-chart-1: #1D5E91;
+  --lux-chart-2: #0E7C86;
+  --lux-chart-3: #3B82A6;
+  --lux-bg-gradient: radial-gradient(circle at 14% 0%, rgba(29, 94, 145, 0.08), transparent 44%), linear-gradient(160deg, #F0F6FC 0%, #E6EFF8 55%, #DCE8F4 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #DFEAF4 0%, #D3E0EE 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(223, 234, 244, 0.96) 0%, rgba(243, 248, 253, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #FFFFFF 0%, #F7FBFF 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #F3F8FD 0%, #E7F0F9 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #2471AC 0%, #18517E 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #F2F7FC 0%, #E0EAF5 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(29, 94, 145, 0.14) 0%, rgba(14, 124, 134, 0.05) 100%);
+  --lux-shadow-card: 0 8px 22px -14px rgba(15, 30, 51, 0.14);
+  --lux-shadow-modal: 0 22px 44px -14px rgba(15, 30, 51, 0.24);
+  --lux-glow: 0 8px 22px -12px rgba(29, 94, 145, 0.28);
+  color-scheme: light;
+}
+
+/* 9. Crimson Velvet — Charcoal, burgundy, wine red, rose gold & muted blush */
+[data-theme="crimson_velvet"] {
+  --lux-bg: #120A0D;
+  --lux-bg-secondary: #1D0E14;
+  --lux-surface: #28131B;
+  --lux-surface-elevated: #351A24;
+  --lux-surface-interactive: #44212E;
+  --lux-input-bg: #170C10;
+  --lux-primary: #E6B098;
+  --lux-primary-ink: #1B090F;
+  --lux-secondary: #D94662;
+  --lux-secondary-ink: #FFFFFF;
+  --lux-tertiary: #D493A3;
+  --lux-info: #D493A3;
+  --lux-info-ink: #1B090F;
+  --lux-border: #4D2835;
+  --lux-border-strong: #6E394B;
+  --lux-text: #FCF2F4;
+  --lux-muted: #C49EA7;
+  --lux-success: #3AC897;
+  --lux-success-btn: #167B58;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #EAB152;
+  --lux-danger: #F25C69;
+  --lux-danger-btn: #BD283B;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(212, 147, 163, 0.14);
+  --lux-success-soft: rgba(58, 200, 151, 0.13);
+  --lux-warning-soft: rgba(234, 177, 82, 0.14);
+  --lux-danger-soft: rgba(242, 92, 105, 0.15);
+  --lux-table-header: #221017;
+  --lux-table-hover: #301721;
+  --lux-chart-1: #E6B098;
+  --lux-chart-2: #D94662;
+  --lux-chart-3: #D493A3;
+  --lux-bg-gradient: radial-gradient(circle at 16% 0%, rgba(217, 70, 98, 0.12), transparent 46%), linear-gradient(160deg, #120A0D 0%, #1B0D13 55%, #2B131D 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #1D0E14 0%, #13090D 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(29, 14, 20, 0.96) 0%, rgba(40, 19, 27, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #2B151E 0%, #221017 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #3A1D28 0%, #2D151F 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #F0C3AF 0%, #D29075 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #411F2C 0%, #2F1620 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(230, 176, 152, 0.19) 0%, rgba(217, 70, 98, 0.08) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(10, 2, 5, 0.88);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(10, 2, 5, 0.93);
+  --lux-glow: 0 10px 28px -12px rgba(230, 176, 152, 0.30);
+  color-scheme: dark;
+}
+
+/* 10. Oceanic Teal — Deep ocean blue, teal, turquoise, aqua, sea green & platinum */
+[data-theme="oceanic_teal"] {
+  --lux-bg: #05131B;
+  --lux-bg-secondary: #091E29;
+  --lux-surface: #0F2A38;
+  --lux-surface-elevated: #153848;
+  --lux-surface-interactive: #1B4659;
+  --lux-input-bg: #071923;
+  --lux-primary: #38D6C4;
+  --lux-primary-ink: #04191D;
+  --lux-secondary: #5EC7A4;
+  --lux-secondary-ink: #051914;
+  --lux-tertiary: #45B8E0;
+  --lux-info: #45B8E0;
+  --lux-info-ink: #041620;
+  --lux-border: #214A5C;
+  --lux-border-strong: #2F6880;
+  --lux-text: #ECF9FC;
+  --lux-muted: #92B7C4;
+  --lux-success: #38C998;
+  --lux-success-btn: #157A58;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #ECB64D;
+  --lux-danger: #EE7378;
+  --lux-danger-btn: #BF3740;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(69, 184, 224, 0.14);
+  --lux-success-soft: rgba(56, 201, 152, 0.13);
+  --lux-warning-soft: rgba(236, 182, 77, 0.14);
+  --lux-danger-soft: rgba(238, 115, 120, 0.15);
+  --lux-table-header: #0C2330;
+  --lux-table-hover: #133242;
+  --lux-chart-1: #38D6C4;
+  --lux-chart-2: #45B8E0;
+  --lux-chart-3: #5EC7A4;
+  --lux-bg-gradient: radial-gradient(circle at 18% 0%, rgba(56, 214, 196, 0.11), transparent 46%), linear-gradient(160deg, #05131B 0%, #081C27 55%, #0D2A38 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #091E29 0%, #05131B 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(9, 30, 41, 0.96) 0%, rgba(15, 42, 56, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #112F3E 0%, #0C232F 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #183E50 0%, #11303F 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #5DE5D5 0%, #1CA39A 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #1A4355 0%, #123140 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(56, 214, 196, 0.19) 0%, rgba(69, 184, 224, 0.06) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(1, 9, 14, 0.88);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(1, 9, 14, 0.93);
+  --lux-glow: 0 10px 28px -12px rgba(56, 214, 196, 0.32);
+  color-scheme: dark;
+}
+
+/* 11. Cyber Neon — Deep space black, graphite, electric blue, violet, neon cyan & controlled magenta */
+[data-theme="cyber_neon"] {
+  --lux-bg: #07080F;
+  --lux-bg-secondary: #0F1220;
+  --lux-surface: #151B2E;
+  --lux-surface-elevated: #1D253E;
+  --lux-surface-interactive: #253050;
+  --lux-input-bg: #0B0E1A;
+  --lux-primary: #22D3EE;
+  --lux-primary-ink: #03151C;
+  --lux-secondary: #D946B8;
+  --lux-secondary-ink: #FFFFFF;
+  --lux-tertiary: #3B82F6;
+  --lux-info: #3B82F6;
+  --lux-info-ink: #FFFFFF;
+  --lux-border: #283558;
+  --lux-border-strong: #3C5085;
+  --lux-text: #EEF6FF;
+  --lux-muted: #98A9CB;
+  --lux-success: #2EE09A;
+  --lux-success-btn: #137D55;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #F4B844;
+  --lux-danger: #F45D7A;
+  --lux-danger-btn: #C42B4B;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(59, 130, 246, 0.16);
+  --lux-success-soft: rgba(46, 224, 154, 0.13);
+  --lux-warning-soft: rgba(244, 184, 68, 0.14);
+  --lux-danger-soft: rgba(244, 93, 122, 0.15);
+  --lux-table-header: #111626;
+  --lux-table-hover: #1B233B;
+  --lux-chart-1: #22D3EE;
+  --lux-chart-2: #D946B8;
+  --lux-chart-3: #3B82F6;
+  --lux-bg-gradient: radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.12), transparent 44%), radial-gradient(circle at 86% 14%, rgba(217, 70, 184, 0.08), transparent 40%), linear-gradient(160deg, #07080F 0%, #0D101E 55%, #131830 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #0F1220 0%, #080A14 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(15, 18, 32, 0.96) 0%, rgba(21, 27, 46, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #171E33 0%, #121728 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #202945 0%, #192038 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #5CE3F7 0%, #0FA9C9 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #242E4D 0%, #192038 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(34, 211, 238, 0.2) 0%, rgba(217, 70, 184, 0.08) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(2, 4, 14, 0.9);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(2, 4, 14, 0.95);
+  --lux-glow: 0 10px 28px -12px rgba(34, 211, 238, 0.36);
+  color-scheme: dark;
+}
+
+/* 12. Sunset Titanium — Charcoal, titanium, deep bronze, copper, burnt orange, coral & warm gold */
+[data-theme="sunset_titanium"] {
+  --lux-bg: #120F11;
+  --lux-bg-secondary: #1B1618;
+  --lux-surface: #251D1C;
+  --lux-surface-elevated: #322623;
+  --lux-surface-interactive: #40302C;
+  --lux-input-bg: #171213;
+  --lux-primary: #F2AE49;
+  --lux-primary-ink: #1B1004;
+  --lux-secondary: #E67648;
+  --lux-secondary-ink: #190904;
+  --lux-tertiary: #D98D62;
+  --lux-info: #D98D62;
+  --lux-info-ink: #1B0C05;
+  --lux-border: #483734;
+  --lux-border-strong: #674E49;
+  --lux-text: #FDF4EB;
+  --lux-muted: #C1ABA3;
+  --lux-success: #3AC897;
+  --lux-success-btn: #167B58;
+  --lux-success-ink: #FFFFFF;
+  --lux-warning: #F2AE49;
+  --lux-danger: #ED6B6E;
+  --lux-danger-btn: #BE323B;
+  --lux-danger-ink: #FFFFFF;
+  --lux-info-soft: rgba(217, 141, 98, 0.14);
+  --lux-success-soft: rgba(58, 200, 151, 0.13);
+  --lux-warning-soft: rgba(242, 174, 73, 0.15);
+  --lux-danger-soft: rgba(237, 107, 110, 0.15);
+  --lux-table-header: #201919;
+  --lux-table-hover: #2E2321;
+  --lux-chart-1: #F2AE49;
+  --lux-chart-2: #E67648;
+  --lux-chart-3: #D98D62;
+  --lux-bg-gradient: radial-gradient(circle at 18% 0%, rgba(242, 174, 73, 0.11), transparent 46%), radial-gradient(circle at 84% 12%, rgba(230, 118, 72, 0.08), transparent 42%), linear-gradient(160deg, #120F11 0%, #1A1416 55%, #291B19 100%);
+  --lux-sidebar-gradient: linear-gradient(180deg, #1B1618 0%, #130F11 100%);
+  --lux-topbar-gradient: linear-gradient(90deg, rgba(27, 22, 24, 0.96) 0%, rgba(37, 29, 28, 0.96) 100%);
+  --lux-surface-gradient: linear-gradient(155deg, #29201F 0%, #201918 100%);
+  --lux-elevated-gradient: linear-gradient(155deg, #372A27 0%, #2A201E 100%);
+  --lux-btn-gradient: linear-gradient(135deg, #F6BF68 0%, #DE6B3B 100%);
+  --lux-btn-secondary-gradient: linear-gradient(135deg, #3D2E2A 0%, #2C211F 100%);
+  --lux-nav-active-gradient: linear-gradient(90deg, rgba(242, 174, 73, 0.19) 0%, rgba(230, 118, 72, 0.07) 100%);
+  --lux-shadow-card: 0 10px 28px -18px rgba(8, 3, 2, 0.88);
+  --lux-shadow-modal: 0 24px 48px -16px rgba(8, 3, 2, 0.93);
+  --lux-glow: 0 10px 28px -12px rgba(242, 174, 73, 0.34);
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--lux-bg);
+    color: var(--lux-text);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--lux-bg);
+    background-image: var(--lux-bg-gradient);
+    background-attachment: fixed;
+    color: var(--lux-text);
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums,
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-display-luxury {
+    font-family: var(--font-serif-luxury);
+    letter-spacing: -0.015em;
+  }
+
+  .font-urdu-rtl {
+    font-family: var(--font-urdu);
+    direction: rtl;
+    text-align: right;
+    line-height: 2;
+  }
+}
+
+.lux-canvas {
+  background-color: var(--lux-bg);
+  background-image: var(--lux-bg-gradient);
+  color: var(--lux-text);
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.lux-sidebar {
+  background-color: var(--lux-bg-secondary);
+  background-image: var(--lux-sidebar-gradient);
+  color: var(--lux-text);
+  border-color: var(--lux-border);
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+
+.lux-topbar {
+  background-color: var(--lux-bg-secondary);
+  background-image: var(--lux-topbar-gradient);
+  color: var(--lux-text);
+  border-color: var(--lux-border);
+  backdrop-filter: blur(10px);
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+
+.lux-surface {
+  background-color: var(--lux-surface);
+  background-image: var(--lux-surface-gradient);
+  color: var(--lux-text);
+  border-color: var(--lux-border);
+  box-shadow: var(--lux-shadow-card);
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+
+.lux-surface-elevated {
+  background-color: var(--lux-surface-elevated);
+  background-image: var(--lux-elevated-gradient);
+  color: var(--lux-text);
+  border-color: var(--lux-border);
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+
+.lux-modal {
+  background-color: var(--lux-surface-elevated);
+  background-image: var(--lux-elevated-gradient);
+  color: var(--lux-text);
+  border: 1px solid var(--lux-border-strong);
+  box-shadow: var(--lux-shadow-modal);
+}
+
+.lux-backdrop {
+  background-color: rgba(4, 6, 12, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.lux-surface-interactive {
+  background-color: var(--lux-surface-interactive);
+  color: var(--lux-text);
+  border-color: var(--lux-border);
+}
+
+.lux-input {
+  background-color: var(--lux-input-bg);
+  color: var(--lux-text);
+  border: 1px solid var(--lux-border);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 220ms ease;
+}
+
+.lux-input::placeholder {
+  color: var(--lux-muted);
+  opacity: 0.78;
+}
+
+.lux-input:focus {
+  outline: none;
+  border-color: var(--lux-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lux-primary) 26%, transparent);
+}
+
+.lux-border {
+  border-color: var(--lux-border);
+}
+
+.lux-text {
+  color: var(--lux-text);
+}
+
+.lux-muted {
+  color: var(--lux-muted);
+}
+
+.lux-accent {
+  color: var(--lux-primary);
+}
+
+.lux-accent-secondary {
+  color: var(--lux-secondary);
+}
+
+.lux-btn-primary {
+  background-color: var(--lux-primary);
+  background-image: var(--lux-btn-gradient);
+  color: var(--lux-primary-ink);
+  box-shadow: var(--lux-glow);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.lux-btn-primary:hover:not(:disabled) {
+  opacity: 0.94;
+}
+
+.lux-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.lux-btn-secondary {
+  background-color: var(--lux-surface-interactive);
+  background-image: var(--lux-btn-secondary-gradient);
+  color: var(--lux-text);
+  border: 1px solid var(--lux-border);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, opacity 150ms ease;
+}
+
+.lux-btn-secondary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--lux-primary) 50%, var(--lux-border));
+}
+
+.lux-btn-danger {
+  background-color: var(--lux-danger-btn);
+  color: var(--lux-danger-ink);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+}
+
+.lux-btn-danger:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.lux-btn-success {
+  background-color: var(--lux-success-btn);
+  color: var(--lux-success-ink);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+}
+
+.lux-btn-success:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.lux-alert-info {
+  background-color: var(--lux-info-soft);
+  border: 1px solid color-mix(in srgb, var(--lux-info) 42%, var(--lux-border));
+  color: var(--lux-text);
+}
+
+.lux-alert-success {
+  background-color: var(--lux-success-soft);
+  border: 1px solid color-mix(in srgb, var(--lux-success) 44%, var(--lux-border));
+  color: var(--lux-text);
+}
+
+.lux-alert-warning {
+  background-color: var(--lux-warning-soft);
+  border: 1px solid color-mix(in srgb, var(--lux-warning) 44%, var(--lux-border));
+  color: var(--lux-text);
+}
+
+.lux-alert-danger {
+  background-color: var(--lux-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--lux-danger) 46%, var(--lux-border));
+  color: var(--lux-text);
+}
+
+.lux-table-head {
+  background-color: var(--lux-table-header);
+  color: var(--lux-muted);
+  border-bottom: 1px solid var(--lux-border);
+}
+
+.lux-table-row {
+  border-bottom: 1px solid var(--lux-border);
+  transition: background-color 140ms ease;
+}
+
+.lux-table-row:hover {
+  background-color: var(--lux-table-hover);
+}
+
+.lux-nav-active {
+  background-image: var(--lux-nav-active-gradient);
+  border-color: color-mix(in srgb, var(--lux-primary) 42%, var(--lux-border));
+  color: var(--lux-text);
+}
+
+.lux-card {
+  background-color: var(--lux-surface);
+  background-image: var(--lux-surface-gradient);
+  border: 1px solid var(--lux-border);
+  border-radius: 0.875rem;
+  box-shadow: var(--lux-shadow-card);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 180ms ease, background-color 220ms ease;
+}
+
+.lux-voice-pulse {
+  background: radial-gradient(circle, color-mix(in srgb, var(--lux-primary) 32%, transparent) 0%, transparent 72%);
+  animation: lux-voice-ring 1.8s ease-in-out infinite;
+}
+
+@keyframes lux-voice-ring {
+  0%, 100% {
+    transform: scale(0.98);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.lux-page-enter {
+  animation: lux-fade-slide-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lux-modal-enter {
+  animation: lux-modal-pop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lux-card-hover {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+}
+
+.lux-card-hover:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--lux-primary) 45%, var(--lux-border));
+}
+
+.lux-check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: lux-check-stroke 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes lux-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lux-modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes lux-check-stroke {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}

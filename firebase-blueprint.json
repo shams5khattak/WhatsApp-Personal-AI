@@ -1,0 +1,1446 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated strictly to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Persistent theme, emergency pause, and migration flags for a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "theme": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark",
+            "luxury_obsidian",
+            "midnight_sapphire",
+            "graphite_platinum",
+            "champagne_gold",
+            "premium_light_ivory",
+            "royal_amethyst",
+            "emerald_aurora",
+            "arctic_glacier",
+            "crimson_velvet",
+            "oceanic_teal",
+            "cyber_neon",
+            "sunset_titanium"
+          ]
+        },
+        "desktopTheme": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mobileTheme": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "desktopCustomColors": {
+          "type": "object",
+          "description": "Independent 8-color #RRGGBB overrides applied only to the Desktop Web Console.",
+          "properties": {
+            "bgPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "bgSecondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "surfaceCard": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "surfaceElevated": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "accentPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "accentSecondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "borderSubtle": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "textPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+          }
+        },
+        "mobileCustomColors": {
+          "type": "object",
+          "description": "Independent 8-color #RRGGBB overrides applied only to the Android Companion.",
+          "properties": {
+            "bgPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "bgSecondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "surfaceCard": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "surfaceElevated": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "accentPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "accentSecondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "borderSubtle": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "textPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+          }
+        },
+        "migratedFromLegacyTheme": {
+          "type": "boolean"
+        },
+        "reducedMotion": {
+          "type": "boolean"
+        },
+        "emergencyPause": {
+          "type": "boolean"
+        },
+        "emergencyPauseUpdatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "migratedFromPhase3": {
+          "type": "boolean"
+        },
+        "autoExtractNonSensitiveMemories": {
+          "type": "boolean"
+        },
+        "aiProvider": {
+          "type": "string",
+          "enum": ["gemini", "groq", "sambanova", "cloudflare", "openrouter"]
+        },
+        "aiModel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "aiRoutingMode": {
+          "type": "string",
+          "enum": ["manual", "automatic_free"]
+        },
+        "allowProviderFallback": {
+          "type": "boolean"
+        },
+        "disabledProviders": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 5
+        },
+        "providerPriorityOrder": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 5
+        },
+        "allowThirdPartyProviders": {
+          "type": "boolean"
+        },
+        "freeOnlyMode": {
+          "type": "boolean"
+        },
+        "monthlySpendLimitUsd": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "theme", "emergencyPause", "migratedFromPhase3", "updatedAt"]
+    },
+    "VoiceSettings": {
+      "title": "VoiceSettings",
+      "description": "Persistent voice assistant preferences restricted strictly to English, Urdu, and Roman Urdu.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["auto", "en", "ur", "roman-ur"]
+        },
+        "responseLanguage": {
+          "type": "string",
+          "enum": ["auto", "en", "ur", "roman-ur"]
+        },
+        "voiceResponsesEnabled": {
+          "type": "boolean"
+        },
+        "speechRate": {
+          "type": "number"
+        },
+        "speechPitch": {
+          "type": "number"
+        },
+        "selectedVoiceURI": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "voiceEngine": {
+          "type": "string",
+          "enum": ["auto", "gemini-cloud", "device-native"]
+        },
+        "urduVoiceId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "englishAccent": {
+          "type": "string",
+          "enum": ["auto", "en-US", "en-GB"]
+        },
+        "voiceGender": {
+          "type": "string",
+          "enum": ["any", "female", "male"]
+        },
+        "interruptOnSpeech": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "preferredLanguage",
+        "responseLanguage",
+        "voiceResponsesEnabled",
+        "speechRate",
+        "speechPitch",
+        "interruptOnSpeech",
+        "updatedAt"
+      ]
+    },
+    "DeviceRecord": {
+      "title": "DeviceRecord",
+      "description": "Registered web console or paired Android companion device belonging to a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "userNickname": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["web", "android"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "androidVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "notificationPermissionGranted": {
+          "type": "boolean"
+        },
+        "listenerActive": {
+          "type": "boolean"
+        },
+        "pairedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "revokedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "deviceName", "platform", "status", "lastSeenAt", "createdAt"]
+    },
+    "ConversationEvent": {
+      "title": "ConversationEvent",
+      "description": "Persisted user/assistant conversation turn isolated by ownerId.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "detectedLanguage": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "intent": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "routingPath": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "latencyMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "role",
+        "text",
+        "detectedLanguage",
+        "intent",
+        "model",
+        "createdAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit trail entry for auth, AI, voice, security, and settings events without raw audio or PII leaks.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["security", "system", "preferences", "ai", "voice", "auth", "android"]
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "actor": {
+          "type": "string",
+          "enum": ["Web Console", "Android Companion", "System", "AI Engine", "Voice Pipeline", "Auth"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "category", "action", "detail", "actor", "createdAt"]
+    },
+    "ContactRecord": {
+      "title": "ContactRecord",
+      "description": "User-managed personal contact entry with isolated AI memory opt-in status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "contactType": {
+          "type": "string",
+          "enum": ["personal", "work", "family", "client", "other"]
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "memoryEnabled": {
+          "type": "boolean"
+        },
+        "lastInteractionAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "contactType",
+        "approved",
+        "memoryEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactMemory": {
+      "title": "ContactMemory",
+      "description": "Per-contact isolated AI memory record with approval status, category, confidence, and conflict tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "personal_info",
+            "communication_preferences",
+            "work_context",
+            "important_discussions",
+            "commitments_followups",
+            "interests_preferences",
+            "important_notes"
+          ]
+        },
+        "memoryTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "memoryContent": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "sourceEventIds": {
+          "type": "array",
+          "description": "Bounded array (max 10) of source conversationEvent document IDs."
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "importance": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["proposed", "approved", "rejected", "conflicted", "outdated"]
+        },
+        "userApproved": {
+          "type": "boolean"
+        },
+        "conflictWithMemoryId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "expirationAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastUsedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "contactId",
+        "category",
+        "memoryTitle",
+        "memoryContent",
+        "sourceEventIds",
+        "confidence",
+        "importance",
+        "status",
+        "userApproved",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MessageEvent": {
+      "title": "MessageEvent",
+      "description": "Prepared/approved WhatsApp message draft record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "messageText": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "recipientName", "messageText", "status", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Phase 8 Daily Planner task with priorities, categories, deadlines, recurrence, and source traceability.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["critical", "high", "normal", "low"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["work", "personal", "whatsapp_followup", "finance", "health", "study", "general"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "completed", "cancelled"]
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dueTime": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "recurrence": {
+          "type": "string",
+          "enum": ["none", "daily", "weekly", "monthly", "weekdays", "custom_days"]
+        },
+        "repeatIntervalDays": {
+          "type": "number"
+        },
+        "sourceEventId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceSuggestionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "dedupKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "priority",
+        "category",
+        "status",
+        "timezone",
+        "recurrence",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "Phase 8 timezone-aware smart reminder with snooze, recurrence, delivery status, and catch-up reconciliation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "scheduledDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "scheduledTime": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "recurrence": {
+          "type": "string",
+          "enum": ["none", "daily", "weekly", "monthly", "weekdays", "custom_days"]
+        },
+        "repeatIntervalDays": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "snoozed", "triggered", "completed", "cancelled"]
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["pending", "delivered", "missed_catchup", "snoozed", "completed", "cancelled", "permission_blocked"]
+        },
+        "snoozeMinutes": {
+          "type": "number"
+        },
+        "snoozedUntil": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nextTriggerAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastTriggeredAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "dedupKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sourceEventId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceTaskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "message",
+        "scheduledDate",
+        "scheduledTime",
+        "timezone",
+        "recurrence",
+        "status",
+        "deliveryStatus",
+        "nextTriggerAt",
+        "dedupKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutomationRule": {
+      "title": "AutomationRule",
+      "description": "Phase 8 user-approved automation rule with triggers, conditions, quiet hours, retry bounds, and deduplication.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": [
+            "whatsapp_message_received",
+            "whatsapp_missed_call",
+            "keyword_match",
+            "high_priority_event",
+            "task_overdue",
+            "scheduled_routine",
+            "daily_digest"
+          ]
+        },
+        "conditionSenderMatch": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "conditionKeywords": {
+          "type": "array",
+          "description": "Bounded array (<= 10) of lowercase trigger keywords."
+        },
+        "conditionMinPriority": {
+          "type": "string",
+          "enum": ["critical", "high", "normal", "low"]
+        },
+        "conditionContactType": {
+          "type": "string",
+          "enum": ["personal", "work", "family", "client", "other"]
+        },
+        "quietHoursStart": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "quietHoursEnd": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "prepare_whatsapp_reply_draft",
+            "create_followup_task",
+            "create_smart_reminder",
+            "prepare_daily_digest",
+            "flag_for_approval"
+          ]
+        },
+        "actionDelayMinutes": {
+          "type": "number"
+        },
+        "actionTemplate": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "requiresUserApproval": {
+          "type": "boolean"
+        },
+        "maxRetries": {
+          "type": "number"
+        },
+        "retryCount": {
+          "type": "number"
+        },
+        "dedupWindowMinutes": {
+          "type": "number"
+        },
+        "scheduleCronOrTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lastRunAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastStatus": {
+          "type": "string",
+          "enum": [
+            "never_run",
+            "success",
+            "failed",
+            "retrying",
+            "skipped_paused",
+            "skipped_quiet_hours",
+            "skipped_duplicate",
+            "awaiting_approval"
+          ]
+        },
+        "lastError": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "runCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "enabled",
+        "triggerType",
+        "conditionKeywords",
+        "actionType",
+        "actionDelayMinutes",
+        "actionTemplate",
+        "requiresUserApproval",
+        "maxRetries",
+        "retryCount",
+        "dedupWindowMinutes",
+        "timezone",
+        "lastStatus",
+        "runCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutomationExecution": {
+      "title": "AutomationExecution",
+      "description": "Phase 8 immutable execution audit log entry for an AutomationRule.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ruleId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ruleName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": [
+            "whatsapp_message_received",
+            "whatsapp_missed_call",
+            "keyword_match",
+            "high_priority_event",
+            "task_overdue",
+            "scheduled_routine",
+            "daily_digest"
+          ]
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "prepare_whatsapp_reply_draft",
+            "create_followup_task",
+            "create_smart_reminder",
+            "prepare_daily_digest",
+            "flag_for_approval"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "success",
+            "failed",
+            "retrying",
+            "skipped_paused",
+            "skipped_quiet_hours",
+            "skipped_duplicate",
+            "awaiting_approval"
+          ]
+        },
+        "attemptNumber": {
+          "type": "number"
+        },
+        "dedupKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sourceEntityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdEntityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "executedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ruleId",
+        "ruleName",
+        "triggerType",
+        "actionType",
+        "status",
+        "attemptNumber",
+        "dedupKey",
+        "summary",
+        "executedAt",
+        "createdAt"
+      ]
+    },
+    "CallEvent": {
+      "title": "CallEvent",
+      "description": "Missed WhatsApp call notification event (Phase 7).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "packageName": {
+          "type": "string",
+          "enum": ["com.whatsapp", "com.whatsapp.w4b"]
+        },
+        "callType": {
+          "type": "string",
+          "enum": ["voice", "video", "missed"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["missed", "reviewed", "responded", "dismissed"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["critical", "high", "normal", "low"]
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receivedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "callerName", "createdAt"]
+    },
+    "NotificationEvent": {
+      "title": "NotificationEvent",
+      "description": "Personal WhatsApp notification captured strictly from com.whatsapp or com.whatsapp.w4b by an active paired Android companion.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "packageName": {
+          "type": "string",
+          "enum": ["com.whatsapp", "com.whatsapp.w4b"]
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "messageText": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "conversationTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "isGroup": {
+          "type": "boolean"
+        },
+        "remoteInputAvailable": {
+          "type": "boolean"
+        },
+        "actionStatus": {
+          "type": "string",
+          "enum": ["captured", "draft_prepared", "replied_remote_input", "opened_intent", "failed"]
+        },
+        "dedupKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "receivedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "deviceId",
+        "packageName",
+        "senderName",
+        "messageText",
+        "isGroup",
+        "remoteInputAvailable",
+        "actionStatus",
+        "dedupKey",
+        "receivedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunicationEvent": {
+      "title": "CommunicationEvent",
+      "description": "Normalized Phase 7 communication intelligence analysis record derived strictly from WhatsApp notifications.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceNotificationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dedupKey": { "type": "string", "maxLength": 128 },
+        "packageName": { "type": "string", "enum": ["com.whatsapp", "com.whatsapp.w4b"] },
+        "eventType": { "type": "string", "enum": ["message", "missed_call", "edited", "removed"] },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderPhone": { "type": "string", "maxLength": 32 },
+        "conversationTitle": { "type": "string", "maxLength": 120 },
+        "isGroup": { "type": "boolean" },
+        "messageText": { "type": "string", "maxLength": 1200 },
+        "matchedContactId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchedContactName": { "type": "string", "maxLength": 100 },
+        "matchingConfidence": { "type": "number" },
+        "mappingConfirmed": { "type": "boolean" },
+        "priority": { "type": "string", "enum": ["critical", "high", "normal", "low"] },
+        "priorityReason": { "type": "string", "maxLength": 240 },
+        "priorityConfidence": { "type": "number" },
+        "requiresConfirmation": { "type": "boolean" },
+        "analysisStatus": { "type": "string", "enum": ["processed", "partial", "unsupported", "expired", "removed"] },
+        "analysisError": { "type": "string", "maxLength": 240 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "detectedIntents": { "type": "array", "description": "Bounded list (<= 8) of detected communication intent tags." },
+        "deadlines": { "type": "array", "description": "Bounded list (<= 5) of genuinely extracted deadlines." },
+        "commitments": { "type": "array", "description": "Bounded list (<= 5) of detected commitments." },
+        "responseRequired": { "type": "boolean" },
+        "responseStatus": {
+          "type": "string",
+          "enum": ["needs_response", "draft_prepared", "waiting_approval", "responded", "deferred", "dismissed"]
+        },
+        "remoteInputAvailable": { "type": "boolean" },
+        "receivedAt": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "sourceNotificationId",
+        "dedupKey",
+        "packageName",
+        "eventType",
+        "senderName",
+        "messageText",
+        "isGroup",
+        "matchingConfidence",
+        "mappingConfirmed",
+        "priority",
+        "priorityReason",
+        "priorityConfidence",
+        "requiresConfirmation",
+        "analysisStatus",
+        "summary",
+        "detectedIntents",
+        "deadlines",
+        "commitments",
+        "responseRequired",
+        "responseStatus",
+        "remoteInputAvailable",
+        "receivedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SmartReplyDraft": {
+      "title": "SmartReplyDraft",
+      "description": "Approval-gated AI reply draft in English, Urdu, or Roman Urdu.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "communicationEventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "tone": {
+          "type": "string",
+          "enum": ["short", "detailed", "formal", "friendly", "professional", "polite", "context_aware", "custom"]
+        },
+        "language": { "type": "string", "enum": ["English", "Urdu", "Roman Urdu", "Mixed"] },
+        "draftText": { "type": "string", "maxLength": 1000 },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "saved", "waiting_approval", "approved", "sent_remote_input", "opened_intent", "rejected"]
+        },
+        "userEdited": { "type": "boolean" },
+        "sourceEventIds": { "type": "array", "description": "Bounded array (<= 5) of source communicationEvent IDs." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "communicationEventId",
+        "recipientName",
+        "tone",
+        "language",
+        "draftText",
+        "status",
+        "userEdited",
+        "sourceEventIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunicationSuggestion": {
+      "title": "CommunicationSuggestion",
+      "description": "Extracted task/reminder/follow-up suggestion requiring explicit user confirmation before scheduling.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "communicationEventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "suggestionType": { "type": "string", "enum": ["task", "reminder", "follow_up"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "explanation": { "type": "string", "maxLength": 300 },
+        "suggestedDate": { "type": "string", "maxLength": 20 },
+        "suggestedTime": { "type": "string", "maxLength": 20 },
+        "confidence": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "communicationEventId",
+        "suggestionType",
+        "title",
+        "explanation",
+        "confidence",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactMapping": {
+      "title": "ContactMapping",
+      "description": "User-confirmed manual mapping between an unknown sender label/phone and a saved ContactRecord.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderKey": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "phoneNumber": { "type": "string", "maxLength": 32 },
+        "contactId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["confirmed", "ignored"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "senderKey", "senderName", "status", "createdAt", "updatedAt"]
+    },
+    "CommunicationSummary": {
+      "title": "CommunicationSummary",
+      "description": "Generated summary of captured WhatsApp communication events with explicit coverage disclosures.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["individual", "contact", "recent", "pending", "important"] },
+        "contactId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "timePeriodLabel": { "type": "string", "maxLength": 80 },
+        "coverageDisclosure": { "type": "string", "maxLength": 240 },
+        "summaryText": { "type": "string", "maxLength": 1600 },
+        "eventCount": { "type": "number" },
+        "sourceEventIds": { "type": "array", "description": "Bounded array (<= 20) of included communicationEvent IDs." },
+        "language": { "type": "string", "enum": ["English", "Urdu", "Roman Urdu", "Mixed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "scope",
+        "timePeriodLabel",
+        "coverageDisclosure",
+        "summaryText",
+        "eventCount",
+        "sourceEventIds",
+        "language",
+        "createdAt"
+      ]
+    },
+    "CustomThemePreset": {
+      "title": "CustomThemePreset",
+      "description": "User-saved custom 8-color theme preset usable independently on Desktop Web or Mobile Android.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "baseThemeId": {
+          "type": "string",
+          "enum": [
+            "luxury_obsidian",
+            "midnight_sapphire",
+            "graphite_platinum",
+            "champagne_gold",
+            "premium_light_ivory",
+            "royal_amethyst",
+            "emerald_aurora",
+            "arctic_glacier",
+            "crimson_velvet",
+            "oceanic_teal",
+            "cyber_neon",
+            "sunset_titanium"
+          ]
+        },
+        "isDark": { "type": "boolean" },
+        "colors": {
+          "type": "object",
+          "properties": {
+            "bgPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "bgSecondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "surfaceCard": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "surfaceElevated": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "accentPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "accentSecondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "borderSubtle": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "textPrimary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+          },
+          "required": [
+            "bgPrimary",
+            "bgSecondary",
+            "surfaceCard",
+            "surfaceElevated",
+            "accentPrimary",
+            "accentSecondary",
+            "borderSubtle",
+            "textPrimary"
+          ]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "baseThemeId", "isDark", "colors", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account metadata isolated to owner userId."
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User desktop/mobile themes, custom color overrides, reducedMotion, emergency pause state, and migration flags."
+    },
+    "/userSettings/{userId}/customThemes/{presetId}": {
+      "schema": { "$ref": "#/entities/CustomThemePreset" },
+      "description": "User-saved custom 8-color theme presets scoped strictly to userId."
+    },
+    "/voiceSettings/{userId}": {
+      "schema": { "$ref": "#/entities/VoiceSettings" },
+      "description": "User voice assistant preferences (English, Urdu, Roman Urdu only)."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRecord" },
+      "description": "Registered web and Android companion devices owned by user."
+    },
+    "/conversationEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/ConversationEvent" },
+      "description": "Authenticated user's persisted conversation turns."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Authenticated user's security, auth, settings, voice, android, and AI audit log entries."
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/ContactRecord" },
+      "description": "Approved personal contacts (populated in Phase 5/8)."
+    },
+    "/contactMemories/{memoryId}": {
+      "schema": { "$ref": "#/entities/ContactMemory" },
+      "description": "Per-contact isolated AI memories (populated in Phase 5)."
+    },
+    "/messageEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/MessageEvent" },
+      "description": "Prepared and approved WhatsApp draft message events."
+    },
+    "/notificationEvents/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationEvent" },
+      "description": "WhatsApp notifications captured by active Android companion devices (Phase 6)."
+    },
+    "/communicationEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CommunicationEvent" },
+      "description": "Phase 7 analyzed WhatsApp communication events, priority scores, and pending-response tracking."
+    },
+    "/smartReplyDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/SmartReplyDraft" },
+      "description": "Phase 7 approval-gated smart reply drafts."
+    },
+    "/communicationSuggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/CommunicationSuggestion" },
+      "description": "Phase 7 confirmation-gated task/reminder/follow-up suggestion cards."
+    },
+    "/contactMappings/{mappingId}": {
+      "schema": { "$ref": "#/entities/ContactMapping" },
+      "description": "Phase 7 user-confirmed unknown-sender contact mappings."
+    },
+    "/communicationSummaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/CommunicationSummary" },
+      "description": "Phase 7 generated communication summaries with explicit coverage disclosures."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Phase 8 Daily Planner tasks with priorities, categories, deadlines, and recurrence."
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "Phase 8 persistent smart reminders with snooze, reschedule, delivery status, and catch-up alerts."
+    },
+    "/automationRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AutomationRule" },
+      "description": "Phase 8 user-approved automation rules guarded by Emergency Pause."
+    },
+    "/automationExecutions/{executionId}": {
+      "schema": { "$ref": "#/entities/AutomationExecution" },
+      "description": "Phase 8 append-only automation execution history and failure/retry audit log."
+    },
+    "/callEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CallEvent" },
+      "description": "Missed WhatsApp call notification records (Phase 7)."
+    }
+  }
+}

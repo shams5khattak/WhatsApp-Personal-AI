@@ -1,0 +1,194 @@
+name: Android Companion CI Build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "android/**"
+      - ".github/workflows/android-build.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+    inputs:
+      run_windows_verification:
+        description: "Also run Windows runner verification using gradlew.bat"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  android-build-linux:
+    name: Build & Unit Test Debug APK (Ubuntu)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Gradle & Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+          cache-read-only: false
+
+      - name: Validate Gradle wrapper configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f gradle/wrapper/gradle-wrapper.properties
+          test -f gradlew
+          test -f gradlew.bat
+          grep -q "https\\\\://services.gradle.org/distributions/gradle-8.9-bin.zip" gradle/wrapper/gradle-wrapper.properties
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "gradle-wrapper.jar not checked in; bootstrapping verified Gradle 8.9 wrapper..."
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Decode optional Firebase google-services.json secret (never echoed)
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${GOOGLE_SERVICES_JSON_B64:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+            echo "Firebase google-services.json decoded into android/app (secret protected)."
+          else
+            echo "::notice::GOOGLE_SERVICES_JSON_B64 secret not set; compiling with conditional Google Services plugin."
+          fi
+
+      - name: Run Android unit tests & assemble debug APK
+        id: gradle_build
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace 2>&1 | tee android-build.log
+
+      - name: Remove temporary Firebase config
+        if: always()
+        shell: bash
+        run: rm -f app/google-services.json
+
+      - name: Upload Debug APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: whatsapp-personal-ai-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unit test reports & full build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-logs-and-test-reports
+          path: |
+            android/android-build.log
+            android/app/build/test-results/testDebugUnitTest/
+            android/app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish exact build summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Android Companion Cloud Build Result"
+            echo "- **Gradle Outcome:** ${{ steps.gradle_build.outcome }}"
+            if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+              APK_SIZE=$(wc -c < app/build/outputs/apk/debug/app-debug.apk)
+              echo "- **Debug APK:** Built (\`${APK_SIZE}\` bytes)"
+            else
+              echo "- **Debug APK:** Not produced"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  android-build-windows:
+    name: Build & Unit Test Debug APK (Windows Runner)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_windows_verification == true
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Gradle & Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Validate Windows Gradle wrapper & bootstrap if needed
+        shell: pwsh
+        run: |
+          if (!(Test-Path "gradle/wrapper/gradle-wrapper.properties")) { throw "Missing gradle-wrapper.properties" }
+          if (!(Test-Path "gradlew.bat")) { throw "Missing gradlew.bat" }
+          if (!(Test-Path "gradle/wrapper/gradle-wrapper.jar")) {
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          }
+          .\gradlew.bat --version
+
+      - name: Decode optional Firebase google-services.json secret
+        shell: pwsh
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if ($env:GOOGLE_SERVICES_JSON_B64) {
+            [IO.File]::WriteAllBytes("app/google-services.json", [Convert]::FromBase64String($env:GOOGLE_SERVICES_JSON_B64))
+          }
+
+      - name: Run unit tests & build Debug APK (gradlew.bat)
+        shell: pwsh
+        run: |
+          .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --stacktrace *>&1 | Tee-Object -FilePath android-build-windows.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Remove temporary Firebase config
+        if: always()
+        shell: pwsh
+        run: Remove-Item -Force -ErrorAction SilentlyContinue app/google-services.json
+
+      - name: Upload Windows Debug APK & logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: whatsapp-personal-ai-windows-debug-apk-and-logs
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/android-build-windows.log
+          if-no-files-found: warn
+          retention-days: 14
