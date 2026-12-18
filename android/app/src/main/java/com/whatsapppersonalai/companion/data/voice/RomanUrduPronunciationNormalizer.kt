@@ -78,8 +78,8 @@ object RomanUrduPronunciationNormalizer {
     private val BULLET_PREFIX_REGEX = Regex("^[-*•+]\\s+")
     private val NUMBERED_PREFIX_REGEX = Regex("^(\\d+)[.)]\\s+")
     private val EMOJI_SURROGATE_AND_VARIATION_REGEX = Regex(
-        "[\\uD83C-\\uDBFF\\uDC00-\\uDFFF\\u2600-\\u27BF\\uFE0E\\uFE0F\\u200B\\u200C\\u200D\\u2060]",
-    )
+    "[\\uD83C-\\uDBFF\\uDC00-\\uDFFF\\u23E9-\\u23FA\\u2600-\\u27BF\\uFE0E\\uFE0F\\u200B\\u200C\\u200D\\u2060]",
+)
     private val STRAY_SYMBOLS_REGEX = Regex("[*#~`^|\\\\<>{}\\[\\]]+")
 
     fun containsUrduArabicScript(text: String): Boolean = URDU_SCRIPT_REGEX.containsMatchIn(text)
