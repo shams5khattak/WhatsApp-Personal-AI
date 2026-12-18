@@ -455,32 +455,6 @@ data class ProviderTestResponse(
         }
     }
 
-    suspend fun saveMobileThemePreference(
-        selectedThemeId: String,
-        customColors: Map<String, String>,
-    ): CompanionSystemStatus = withContext(Dispatchers.IO) {
-        val customObj = JSONObject()
-        customColors.forEach { (k, v) -> customObj.put(k, v) }
-        val mobileObj = JSONObject().apply {
-            put("selectedThemeId", selectedThemeId)
-            put("customColors", customObj)
-        }
-        val payload = JSONObject().apply {
-            put("scope", "mobile")
-            put("mobile", mobileObj)
-        }
-        val request = Request.Builder()
-            .url("${baseUrl()}/api/preferences/theme")
-            .header("x-device-id", vault.getOrCreateDeviceId())
-            .put(payload.toString().toRequestBody(jsonMediaType))
-            .build()
-        httpClient.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) parseErrorAndThrow(response.code, body)
-            CompanionSystemStatus.fromJson(JSONObject(body))
-        }
-    }
-
     suspend fun fetchVoiceCapabilities(): CloudVoiceCapabilities = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("${baseUrl()}/api/voice/capabilities")
