@@ -78,6 +78,22 @@ jobs:
           .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --stacktrace *>&1 | Tee-Object -FilePath android-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           
+      - name: Verify generated Firebase Android resources
+        shell: pwsh
+        run: |
+          $resourceFile = "app/build/generated/res/google-services/debug/values/values.xml"
+          if (!(Test-Path $resourceFile)) {
+            throw "Google Services did not generate Android Firebase resources at $resourceFile."
+          }
+          [xml]$resources = Get-Content -LiteralPath $resourceFile -Raw
+          foreach ($name in @("google_app_id", "google_api_key", "project_id", "gcm_defaultSenderId")) {
+            $node = $resources.SelectSingleNode("/resources/string[@name='$name']")
+            if ($null -eq $node -or [string]::IsNullOrWhiteSpace($node.InnerText)) {
+              throw "Required Firebase resource '$name' is missing or empty."
+            }
+          }
+          Write-Host "Firebase Android resources verified (values not displayed)."
+
       - name: Remove temporary Firebase config
         if: always()
         shell: pwsh
