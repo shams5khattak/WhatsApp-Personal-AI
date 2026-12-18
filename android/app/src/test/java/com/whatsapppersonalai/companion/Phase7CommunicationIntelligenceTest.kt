@@ -193,7 +193,7 @@ class Phase7CommunicationIntelligenceTest {
             receivedAt = "2026-12-07T05:00:00Z",
         )
 
-        cache.enqueuePendingNotifications("user_1", listOf(item))
+        cache.enqueuePendingNotification("user_1", listOf(item))
         val restored = cache.getPendingNotifications("user_1")
 
         assertEquals(1, restored.size)
