@@ -1,7 +1,8 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import type { AiProviderId } from '../../src/types/system.ts';
 import { updateUserAiQuotaState } from './quotaPersistence.ts';
-import { CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT, createDefaultAiState, estimateCloudflareNeurons, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
+import { createDefaultAiState, estimateCloudflareNeurons, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
+import { CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT } from './providerDefinitions.ts';
 
 type UsageEvent = {
   uid: string;
