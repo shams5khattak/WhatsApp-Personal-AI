@@ -75,6 +75,7 @@ import {
 } from './server/planner/plannerService.ts';
 import { deleteOwnedDocument, getOwnedDocument, listOwnedDocuments, saveOwnedDocument } from './server/userFirestoreRepository.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
+import { getOrInitializeEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
 import {
@@ -1196,18 +1197,30 @@ export async function createApp(
   });
 
   // Hydrate server-side per-UID guard state from user's Firestore settings on login/reload
-  app.post('/api/preferences/sync', requireVerifiedAuth, (req, res) => {
+  app.post('/api/preferences/sync', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const body = req.body ?? {};
+    let syncedEmergencyPause =
+      typeof body.emergencyPause === 'boolean' ? body.emergencyPause : state.emergencyPause;
 
-    if (typeof body.emergencyPause === 'boolean') {
-      state.emergencyPause = body.emergencyPause;
-      state.emergencyPauseUpdatedAt =
-        typeof body.emergencyPauseUpdatedAt === 'string'
-          ? body.emergencyPauseUpdatedAt
-          : state.emergencyPauseUpdatedAt;
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await getOrInitializeEmergencyPause(
+          authUser.uid,
+          typeof body.emergencyPause === 'boolean' ? body.emergencyPause : undefined,
+        );
+        syncedEmergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({
+          error: 'Security settings are temporarily unavailable. Please retry.',
+          code: 'SECURITY_SETTINGS_UNAVAILABLE',
+        });
+        return;
+      }
     }
+    state.emergencyPause = syncedEmergencyPause;
 
     if (typeof body.contactsCount === 'number' && body.contactsCount >= 0 && body.contactsCount <= 10000) {
       state.contactsCount = Math.floor(body.contactsCount);
@@ -1495,7 +1508,7 @@ export async function createApp(
   app.put('/api/preferences/theme', requireVerifiedAuth, handleUpdateThemePreferences);
   app.post('/api/preferences/theme', requireVerifiedAuth, handleUpdateThemePreferences);
 
-  app.post('/api/security/emergency-pause', requireVerifiedAuth, (req, res) => {
+  app.post('/api/security/emergency-pause', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const { paused } = req.body ?? {};
@@ -1503,8 +1516,22 @@ export async function createApp(
       res.status(400).json({ error: 'Field "paused" must be a boolean.' });
       return;
     }
-    state.emergencyPause = paused;
-    state.emergencyPauseUpdatedAt = new Date().toISOString();
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await setPersistedEmergencyPause(authUser.uid, paused);
+        state.emergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({
+          error: 'Security settings could not be saved. Emergency Pause state was not changed.',
+          code: 'SECURITY_SETTINGS_UNAVAILABLE',
+        });
+        return;
+      }
+    } else {
+      state.emergencyPause = paused;
+      state.emergencyPauseUpdatedAt = new Date().toISOString();
+    }
     appendUserActivityLog(
       authUser.uid,
       'security',
@@ -3557,6 +3584,16 @@ export async function createApp(
   app.get('/api/planner/dashboard', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await getOrInitializeEmergencyPause(authUser.uid);
+        state.emergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({ error: 'Security settings are temporarily unavailable.', code: 'SECURITY_SETTINGS_UNAVAILABLE' });
+        return;
+      }
+    }
     if (!state.emergencyPause) {
       const reconciled = reconcileUserReminders(authUser.uid, { emergencyPaused: state.emergencyPause });
       try {
@@ -3804,6 +3841,16 @@ export async function createApp(
   app.post('/api/reminders/reconcile', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await getOrInitializeEmergencyPause(authUser.uid);
+        state.emergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({ error: 'Security settings are temporarily unavailable.', code: 'SECURITY_SETTINGS_UNAVAILABLE' });
+        return;
+      }
+    }
     const body = (req.body ?? {}) as Record<string, unknown>;
     const permissionGranted =
       typeof body.permissionGranted === 'boolean' ? body.permissionGranted : undefined;
