@@ -10,6 +10,8 @@ on:
       - "server/**"
       - "src/**"
       - "server.ts"
+      - "api/**"
+      - "vercel.json"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
