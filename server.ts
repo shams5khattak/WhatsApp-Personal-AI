@@ -67,6 +67,7 @@ import {
   rescheduleReminder,
   snoozeReminder,
   startBackgroundPlannerScheduler,
+  isAutomationScheduleDue,
   toggleAutomationRule,
   updateAutomationRule,
   updateReminder,
@@ -74,6 +75,7 @@ import {
   updateTask,
 } from './server/planner/plannerService.ts';
 import { deleteOwnedDocument, getOwnedDocument, listOwnedDocuments, saveOwnedDocument } from './server/userFirestoreRepository.ts';
+import { claimAutomationOccurrence, settleAutomationOccurrence } from './server/planner/automationLeasePersistence.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
 import { getOrInitializeEmergencyPause, readPersistedEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
@@ -4045,6 +4047,93 @@ export async function createApp(
       return;
     }
     res.json({ deleted: true, status: buildSystemStatus(authUser) });
+  });
+
+  app.post('/api/automations/reconcile', requireVerifiedAuth, async (req, res) => {
+    const authUser = req.authUser!;
+    const state = getUserState(authUser.uid);
+    if (state.emergencyPause) {
+      res.status(423).json({ error: 'Emergency Pause is active. Scheduled automations remain paused.', code: 'EMERGENCY_PAUSE_ACTIVE' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const dueRules = listAutomationRules(authUser.uid)
+      .filter((rule) => isAutomationScheduleDue(rule, nowMs))
+      .slice(0, 25);
+    const outcomes: Array<{ ruleId: string; status: string; reason?: string }> = [];
+
+    for (const rule of dueRules) {
+      const localDate = getLocalDateAndTime(nowMs, rule.timezone).date;
+      const maxAttempts = Math.max(1, Math.min(6, rule.maxRetries + 1));
+      let claim;
+      try {
+        claim = await claimAutomationOccurrence({
+          uid: authUser.uid,
+          ruleId: rule.id,
+          occurrenceKey: localDate,
+          workerId: `api-${process.env.VERCEL_REGION || 'server'}`,
+          nowMs,
+          maxAttempts,
+        });
+      } catch (err) {
+        outcomes.push({ ruleId: rule.id, status: 'claim_failed', reason: err instanceof Error ? err.message : 'Lease claim failed.' });
+        continue;
+      }
+
+      if (!claim.claimed || !claim.workerToken) {
+        outcomes.push({ ruleId: rule.id, status: claim.reason });
+        continue;
+      }
+
+      if (getUserState(authUser.uid).emergencyPause) {
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 60_000, errorMessage: 'Emergency Pause became active before execution.' },
+        });
+        outcomes.push({ ruleId: rule.id, status: 'skipped_paused' });
+        continue;
+      }
+
+      try {
+        const execution = executeAutomationRule({
+          uid: authUser.uid,
+          ruleId: rule.id,
+          emergencyPaused: false,
+          sourceEntityId: `scheduled:${localDate}`,
+          nowMs,
+        });
+        await persistAutomationExecution(authUser.uid, execution);
+        const updatedRule = listAutomationRules(authUser.uid).find((item) => item.id === rule.id);
+        if (updatedRule) await persistAutomationRule(authUser.uid, updatedRule);
+        const retrying = execution.status === 'retrying';
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: retrying
+            ? { state: 'retryable', nextAttemptAtMs: nowMs + Math.min(30 * 24 * 60 * 60_000, 60_000 * 2 ** Math.max(0, claim.attemptNumber - 1)), errorMessage: execution.errorMessage }
+            : { state: execution.status === 'failed' ? 'failed' : 'completed', errorMessage: execution.errorMessage },
+        });
+        outcomes.push({ ruleId: rule.id, status: execution.status });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Scheduled automation execution failed.';
+        const exhausted = claim.attemptNumber >= maxAttempts;
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: exhausted
+            ? { state: 'failed', errorMessage: message }
+            : { state: 'retryable', nextAttemptAtMs: nowMs + Math.min(30 * 24 * 60 * 60_000, 60_000 * 2 ** Math.max(0, claim.attemptNumber - 1)), errorMessage: message },
+        });
+        outcomes.push({ ruleId: rule.id, status: exhausted ? 'failed' : 'retrying', reason: message.slice(0, 200) });
+      }
+    }
+
+    res.json({ checked: dueRules.length, outcomes, serverTime: new Date(nowMs).toISOString() });
   });
 
   app.get('/api/automations', requireVerifiedAuth, (req, res) => {
