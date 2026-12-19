@@ -1544,6 +1544,18 @@ export function buildPlannerDashboard(
   };
 }
 
+/** Replaces a user's in-memory planner snapshot from their trusted persistence source. */
+export function replacePlannerStoreFromClient(params: {
+  uid: string;
+  tasks?: unknown[];
+  reminders?: unknown[];
+  automationRules?: unknown[];
+  automationExecutions?: unknown[];
+}): void {
+  stores.delete(params.uid);
+  hydratePlannerStoreFromClient(params);
+}
+
 export function hydratePlannerStoreFromClient(params: {
   uid: string;
   tasks?: unknown[];
