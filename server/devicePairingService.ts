@@ -56,6 +56,20 @@ function hashPairingCode(raw: string): string {
   return crypto.createHash('sha256').update(normalized).digest('hex');
 }
 
+export function assertDeviceRegistrationCapacity(
+  deviceId: string,
+  persistedDevices: readonly { id?: unknown }[],
+): void {
+  if (persistedDevices.some((device) => device.id === deviceId)) return;
+  if (persistedDevices.length >= MAX_DEVICES_PER_USER) {
+    throw new DeviceSecurityError(
+      'This account has reached the 25-device limit. Revoke an existing device before pairing another.',
+      409,
+      'DEVICE_LIMIT_REACHED',
+    );
+  }
+}
+
 export function isValidDeviceId(id: unknown): id is string {
   return typeof id === 'string' && id.length >= 1 && id.length <= 128 && /^[a-zA-Z0-9_\-]+$/.test(id);
 }
