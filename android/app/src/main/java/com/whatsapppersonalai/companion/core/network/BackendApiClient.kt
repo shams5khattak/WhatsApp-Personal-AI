@@ -928,6 +928,18 @@ data class ProviderTestResponse(
         }
     }
 
+    suspend fun reconcileScheduledAutomations(): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${baseUrl()}/api/automations/reconcile")
+            .post("{}" .toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) parseErrorAndThrow(response.code, body)
+            JSONObject(body)
+        }
+    }
+
     suspend fun fetchAutomations(): Pair<List<AutomationRuleItem>, List<AutomationExecutionItem>> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
