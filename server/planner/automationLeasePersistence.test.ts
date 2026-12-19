@@ -130,3 +130,29 @@ test('settlement cannot be performed by a different owner', async () => {
     settlement: { state: 'completed' }, nowMs: 8_001_000, firestore: fake.firestore,
   }), /AUTOMATION_LEASE_OWNER_MISMATCH/);
 });
+
+
+test('non-finite lease policy values fall back to safe bounded defaults', async () => {
+  const fake = fakeFirestore();
+  const claim = await claimAutomationOccurrence({
+    uid: 'owner_a', ruleId: 'rule_nan', occurrenceKey: 'occ_nan',
+    workerId: 'worker_1', nowMs: 9_000_000, leaseMs: Number.NaN,
+    maxAttempts: Number.NaN, firestore: fake.firestore,
+  });
+  assert.equal(claim.claimed, true);
+  assert.equal(claim.attemptNumber, 1);
+  assert.equal(Date.parse(claim.leaseExpiresAt!) - 9_000_000, 60_000);
+});
+
+test('retryable settlement requires a finite retry timestamp', async () => {
+  const fake = fakeFirestore();
+  const claim = await claimAutomationOccurrence({
+    uid: 'owner_a', ruleId: 'rule_retry_time', occurrenceKey: 'occ_retry_time',
+    workerId: 'worker_1', nowMs: 10_000_000, firestore: fake.firestore,
+  });
+  await assert.rejects(settleAutomationOccurrence({
+    uid: 'owner_a', leaseId: claim.leaseId, workerToken: claim.workerToken!,
+    settlement: { state: 'retryable', nextAttemptAtMs: Number.NaN },
+    nowMs: 10_001_000, firestore: fake.firestore,
+  }), /INVALID_AUTOMATION_LEASE_RETRY_TIME/);
+});
