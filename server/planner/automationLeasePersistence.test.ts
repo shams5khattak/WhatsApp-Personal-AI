@@ -181,3 +181,21 @@ test('concurrent workers cannot claim the same occurrence twice', async () => {
   assert.equal([first, second].filter((claim) => claim.claimed).length, 1);
   assert.ok([first.reason, second.reason].includes('already_claimed'));
 });
+
+
+test('retry delay is capped to a bounded thirty-day window', async () => {
+  const fake = fakeFirestore();
+  const nowMs = 12_000_000;
+  const claim = await claimAutomationOccurrence({
+    uid: 'owner_a', ruleId: 'rule_retry_cap', occurrenceKey: 'occ_retry_cap',
+    workerId: 'worker_1', nowMs, firestore: fake.firestore,
+  });
+  assert.equal(await settleAutomationOccurrence({
+    uid: 'owner_a', leaseId: claim.leaseId, workerToken: claim.workerToken!,
+    settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 365 * 24 * 60 * 60_000 },
+    nowMs: nowMs + 1_000, firestore: fake.firestore,
+  }), true);
+  const stored = fake.records.get(claim.leaseId)!;
+  const nextAttemptAt = (stored.nextAttemptAt as { toMillis: () => number }).toMillis();
+  assert.equal(nextAttemptAt, nowMs + 1_000 + 30 * 24 * 60 * 60_000);
+});
