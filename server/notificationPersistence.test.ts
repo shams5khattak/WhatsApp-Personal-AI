@@ -16,18 +16,19 @@ function notificationFirestore() {
       doc: (id: string) => ({ id, collection: name }),
       where: (field: string, operator: string, value: unknown) => ({
         limit: (max: number) => ({
-          get: async () => ({
-            docs: [...(records.get(name) ?? new Map()).entries()]
-              .filter(([, data]) => operator === '==' && data[field] === value)
-              .slice(0, max)
-              .map(([id, data]) => ({ id, data: () => data })),
-          }),
+          _query: true,
+          collection: name,
+          field,
+          operator,
+          value,
+          max,
         }),
       }),
     }),
     runTransaction: async <T>(callback: (tx: {
-      get: (ref: { id: string; collection: string }) => Promise<{ exists: boolean; data: () => unknown; get: (key: string) => unknown }>;
+      get: (ref: any) => Promise<any>;
       set: (ref: { id: string; collection: string }, value: Record<string, unknown>, options?: { merge?: boolean }) => void;
+      delete: (ref: { id: string; collection: string }) => void;
     }) => Promise<T>): Promise<T> => {
       let release!: () => void;
       const previous = transactionTail;
@@ -37,15 +38,25 @@ function notificationFirestore() {
         const writes: Array<{ ref: { id: string; collection: string }; value: Record<string, unknown>; merge: boolean }> = [];
         const result = await callback({
           get: async (ref) => {
+            if (ref._query) {
+              return {
+                docs: [...(records.get(ref.collection) ?? new Map()).entries()]
+                  .filter(([, data]) => ref.operator === '==' && data[ref.field] === ref.value)
+                  .slice(0, ref.max)
+                  .map(([id, data]) => ({ id, data: () => data })),
+              };
+            }
             const value = records.get(ref.collection)?.get(ref.id);
-            return { exists: Boolean(value), data: () => value, get: (key) => value?.[key] };
+            return { exists: Boolean(value), data: () => value, get: (key: string) => value?.[key] };
           },
           set: (ref, value, options) => writes.push({ ref, value, merge: Boolean(options?.merge) }),
+          delete: (ref) => writes.push({ ref, value: { __delete: true }, merge: false }),
         });
         for (const write of writes) {
           const collection = records.get(write.ref.collection) ?? new Map<string, Record<string, unknown>>();
           const previousValue = collection.get(write.ref.id) ?? {};
-          collection.set(write.ref.id, write.merge ? { ...previousValue, ...write.value } : write.value);
+          if (write.value.__delete === true) collection.delete(write.ref.id);
+          else collection.set(write.ref.id, write.merge ? { ...previousValue, ...write.value } : write.value);
           records.set(write.ref.collection, collection);
         }
         return result;
