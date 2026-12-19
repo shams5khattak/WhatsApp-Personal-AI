@@ -1243,7 +1243,6 @@ export async function runAssistantChat(params: {
         message: classified.message,
         code: classified.code,
         statusCode: classified.statusCode,
-        cooldownUntil: classified.cooldownUntil,
         requestedModel: selectedModel,
       });
     }
@@ -1761,7 +1760,6 @@ export async function runAssistantChatStream(params: {
         message: classified.message,
         code: classified.code,
         statusCode: classified.statusCode,
-        cooldownUntil: classified.cooldownUntil,
         requestedModel: selectedModel,
       });
     }
