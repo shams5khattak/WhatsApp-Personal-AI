@@ -29,6 +29,7 @@ class ReminderBootRestoreWorker(
     override suspend fun doWork(): Result {
         val vault = CompanionVault(EncryptedSharedPreferencesVault(applicationContext))
         if (!vault.isPaired() || vault.isDeviceRevoked()) return Result.success()
+        if (vault.getBackendUrl().isBlank()) return Result.failure()
 
         val user = FirebaseAuth.getInstance().currentUser ?: return Result.retry()
         if (vault.getBoundUid() != user.uid) return Result.failure()
