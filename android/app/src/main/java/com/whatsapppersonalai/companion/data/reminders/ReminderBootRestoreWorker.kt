@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.auth.FirebaseAuth
 import com.whatsapppersonalai.companion.core.network.BackendApiClient
+import com.whatsapppersonalai.companion.core.network.BackendApiException
 import com.whatsapppersonalai.companion.core.network.DeviceRevokedException
 import com.whatsapppersonalai.companion.core.network.EmergencyPauseException
 import com.whatsapppersonalai.companion.core.security.CompanionVault
