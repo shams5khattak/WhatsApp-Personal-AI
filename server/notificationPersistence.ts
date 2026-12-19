@@ -25,14 +25,33 @@ export async function persistNotificationEvent(
   const eventRef = firestore.collection(EVENT_COLLECTION).doc(event.id);
   const dedupeRef = firestore.collection(DEDUPE_COLLECTION).doc(dedupeDocumentId(uid, event.dedupKey));
   return firestore.runTransaction(async (transaction) => {
-    const [dedupeSnapshot, eventSnapshot] = await Promise.all([
+    const existingEventsQuery = firestore.collection(EVENT_COLLECTION)
+      .where('ownerId', '==', uid)
+      .limit(MAX_PERSISTED_NOTIFICATIONS + 1);
+    const [dedupeSnapshot, eventSnapshot, existingEvents] = await Promise.all([
       transaction.get(dedupeRef),
       transaction.get(eventRef),
+      transaction.get(existingEventsQuery),
     ]);
     if (dedupeSnapshot.exists) return false;
     if (eventSnapshot.exists && eventSnapshot.get('ownerId') !== uid) {
       throw new Error('NOTIFICATION_OWNER_MISMATCH');
     }
+
+    // Keep the durable queue and its dedupe markers bounded to the newest 200 events.
+    const ordered = existingEvents.docs
+      .map((doc) => ({ id: doc.id, data: doc.data() as WhatsAppNotificationEvent }))
+      .sort((a, b) => Date.parse(a.data.receivedAt) - Date.parse(b.data.receivedAt));
+    if (ordered.length >= MAX_PERSISTED_NOTIFICATIONS) {
+      const oldest = ordered[0];
+      if (oldest && oldest.id !== event.id) {
+        transaction.delete(firestore.collection(EVENT_COLLECTION).doc(oldest.id));
+        if (oldest.data.dedupKey) {
+          transaction.delete(firestore.collection(DEDUPE_COLLECTION).doc(dedupeDocumentId(uid, oldest.data.dedupKey)));
+        }
+      }
+    }
+
     transaction.set(eventRef, { ...event, ownerId: uid } as unknown as DocumentData);
     transaction.set(dedupeRef, {
       ownerId: uid,
