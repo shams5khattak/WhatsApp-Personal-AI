@@ -114,7 +114,7 @@ test('scheduled automation requires a valid local HH:MM time', () => {
     actionType: 'prepare_daily_digest',
     scheduleCronOrTime: 'every morning',
     timezone: 'UTC',
-  }), /INVALID_AUTOMATION_SCHEDULE/);
+  }), (error: unknown) => error instanceof Error && (error as Error & { code?: string }).code === 'INVALID_AUTOMATION_SCHEDULE');
   const rule = createAutomationRule(uid, {
     name: 'Daily digest',
     triggerType: 'daily_digest',
