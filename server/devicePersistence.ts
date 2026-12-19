@@ -60,9 +60,23 @@ export async function persistPairingCode(
   const ref = collection.doc(docId);
   await firestore.runTransaction(async (tx) => {
     const active = await tx.get(collection.where('ownerId', '==', uid).where('used', '==', false));
+    const unexpired = [];
     for (const snapshot of active.docs) {
       const data = snapshot.data() as PairingRecord;
-      if (data.expiresAt.toMillis() <= now) tx.delete(snapshot.ref);
+      if (!data.expiresAt || data.expiresAt.toMillis() <= now) {
+        tx.delete(snapshot.ref);
+      } else {
+        unexpired.push(snapshot);
+      }
+    }
+    if (unexpired.length >= MAX_ACTIVE_CODES) {
+      const oldestFirst = [...unexpired].sort(
+        (a, b) => (a.createTime?.toMillis() ?? 0) - (b.createTime?.toMillis() ?? 0),
+      );
+      const excessCount = unexpired.length - MAX_ACTIVE_CODES + 1;
+      for (const snapshot of oldestFirst.slice(0, excessCount)) {
+        tx.delete(snapshot.ref);
+      }
     }
     tx.set(ref, {
       ownerId: uid,
