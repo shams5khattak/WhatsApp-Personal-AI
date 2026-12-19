@@ -17,7 +17,7 @@ android {
         versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Default backend origin can be overridden cleanly on the Pairing & Setup screen.
+        // Intentionally blank until a verified public backend is configured on Pairing & Setup.
         buildConfigField("String", "DEFAULT_BACKEND_URL", "\"\"")
     }
 
