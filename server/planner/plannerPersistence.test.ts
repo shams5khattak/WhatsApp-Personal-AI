@@ -4,6 +4,7 @@ import {
   createTask,
   createReminder,
   createAutomationRule,
+  updateAutomationRule,
   isAutomationScheduleDue,
   reconcileUserReminders,
   listTasks,
@@ -123,6 +124,36 @@ test('scheduled automation requires a valid local HH:MM time', () => {
     timezone: 'UTC',
   });
   assert.equal(rule.scheduleCronOrTime, '09:30');
+  resetPlannerStoreForTests(uid);
+});
+
+test('scheduled automations reject WhatsApp reply drafts without a source message', () => {
+  const uid = 'automation-scheduled-reply-safety-test';
+  resetPlannerStoreForTests(uid);
+  assert.throws(() => createAutomationRule(uid, {
+    name: 'Unsafe scheduled reply',
+    triggerType: 'scheduled_routine',
+    actionType: 'prepare_whatsapp_reply_draft',
+    scheduleCronOrTime: '10:00',
+    timezone: 'UTC',
+  }), (error: unknown) =>
+    error instanceof Error &&
+    (error as Error & { code?: string }).code === 'SCHEDULED_ACTION_REQUIRES_EVENT'
+  );
+
+  const rule = createAutomationRule(uid, {
+    name: 'Safe daily digest',
+    triggerType: 'daily_digest',
+    actionType: 'prepare_daily_digest',
+    scheduleCronOrTime: '10:00',
+    timezone: 'UTC',
+  });
+  assert.throws(() => updateAutomationRule(uid, rule.id, {
+    actionType: 'prepare_whatsapp_reply_draft',
+  }), (error: unknown) =>
+    error instanceof Error &&
+    (error as Error & { code?: string }).code === 'SCHEDULED_ACTION_REQUIRES_EVENT'
+  );
   resetPlannerStoreForTests(uid);
 });
 
