@@ -963,10 +963,11 @@ export function mapUnknownSenderToContact(params: {
   store.mappings.set(senderKey, mapping);
 
   let updatedEventsCount = 0;
+  const updatedEvents: CommunicationEventRecord[] = [];
   store.events = store.events.map((ev) => {
     if (normalizeSenderKey(ev.senderName, ev.senderPhone) !== senderKey) return ev;
     updatedEventsCount += 1;
-    return {
+    const updatedEvent: CommunicationEventRecord = {
       ...ev,
       matchedContactId: mapping.contactId,
       matchedContactName:
@@ -976,9 +977,11 @@ export function mapUnknownSenderToContact(params: {
       requiresConfirmation: false,
       updatedAt: nowIso,
     };
+    updatedEvents.push(updatedEvent);
+    return updatedEvent;
   });
 
-  return { mapping, updatedEventsCount };
+  return { mapping, updatedEventsCount, updatedEvents };
 }
 
 function buildDeterministicReplyFallback(params: {
