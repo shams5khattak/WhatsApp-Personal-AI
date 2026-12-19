@@ -43,3 +43,16 @@ test('serverless device hydration never reactivates a terminally revoked device'
       error.statusCode === 403,
   );
 });
+
+test('device registration capacity blocks a 26th device but permits syncing an existing one', () => {
+  const existing = Array.from({ length: 25 }, (_, index) => ({ id: `device_${index}` }));
+  assert.throws(
+    () => assertDeviceRegistrationCapacity('new_device', existing),
+    (error: unknown) =>
+      error instanceof DeviceSecurityError &&
+      error.code === 'DEVICE_LIMIT_REACHED' &&
+      error.statusCode === 409,
+  );
+  assert.doesNotThrow(() => assertDeviceRegistrationCapacity('device_12', existing));
+  assert.doesNotThrow(() => assertDeviceRegistrationCapacity('new_device', existing.slice(0, 24)));
+});
