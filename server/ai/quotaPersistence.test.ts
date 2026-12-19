@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
-import { createDefaultAiState, type UserAiState } from './quotaService.ts';
+import { applyUserAiPreferencesToState, createDefaultAiState, type UserAiState } from './quotaService.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './quotaPersistence.ts';
 
 function fakeFirestore(initial?: unknown) {
@@ -130,5 +130,57 @@ test('quota persistence rejects unsupported schema versions', async () => {
   await assert.rejects(
     loadUserAiQuotaState('quota-old-schema-user', createDefaultAiState, fake.firestore),
     /QUOTA_SCHEMA_UNSUPPORTED/,
+  );
+});
+
+test('provider preferences can be validated and committed against the latest transactional quota state', async () => {
+  const fake = fakeFirestore();
+  const uid = 'quota-preferences-user';
+  const result = await updateUserAiQuotaState(
+    uid,
+    createDefaultAiState,
+    (current) => {
+      const prefs = applyUserAiPreferencesToState(
+        current,
+        {
+          aiProvider: 'groq',
+          routingMode: 'automatic_free',
+          allowProviderFallback: true,
+          freeOnlyMode: true,
+          monthlySpendLimitUsd: 0,
+        },
+        () => undefined,
+      );
+      return { state: current, result: { prefs, state: current } };
+    },
+    fake.firestore,
+  );
+  assert.equal(result.prefs.aiProvider, 'groq');
+  assert.equal(result.prefs.routingMode, 'automatic_free');
+  assert.equal(result.state.usage.provider, 'groq');
+
+  const restored = await loadUserAiQuotaState(uid, createDefaultAiState, fake.firestore);
+  assert.equal(restored.preferences.aiProvider, 'groq');
+  assert.equal(restored.preferences.allowProviderFallback, true);
+  assert.equal(restored.usage.provider, 'groq');
+});
+
+test('transactional provider preference updates still reject paid mode', async () => {
+  const fake = fakeFirestore();
+  await assert.rejects(
+    updateUserAiQuotaState(
+      'quota-paid-mode-user',
+      createDefaultAiState,
+      (current) => {
+        const prefs = applyUserAiPreferencesToState(
+          current,
+          { freeOnlyMode: false },
+          () => undefined,
+        );
+        return { state: current, result: prefs };
+      },
+      fake.firestore,
+    ),
+    (error: unknown) => error instanceof Error && /PAID_MODE_DISABLED/.test(error.message),
   );
 });
