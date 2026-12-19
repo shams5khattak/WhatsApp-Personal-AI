@@ -2516,8 +2516,18 @@ export async function createApp(
         throw new DeviceSecurityError('deviceName is required (1-80 chars).', 400, 'INVALID_DEVICE_NAME');
       }
       if (process.env.VERCEL === '1') {
-        const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', deviceId);
-        if (persistedDevice) syncDevicesIntoServerStore(authUser.uid, [persistedDevice]);
+        // Hydrate the complete bounded device set before applying the per-user limit.
+        // This keeps cold Vercel instances from treating every registration as a first device.
+        const persistedDevices = await listOwnedDocuments(authUser.uid, 'devices', 25);
+        syncDevicesIntoServerStore(authUser.uid, persistedDevices);
+        const persistedDevice = persistedDevices.find((device) => device.id === deviceId) ?? null;
+        if (!persistedDevice && persistedDevices.length >= 25) {
+          throw new DeviceSecurityError(
+            'This account has reached the 25-device limit. Revoke an existing device before pairing another.',
+            409,
+            'DEVICE_LIMIT_REACHED',
+          );
+        }
         if (body.platform === 'android' && !persistedDevice) {
           if (typeof body.pairingCode !== 'string' || !body.pairingCode.trim()) {
             throw new DeviceSecurityError('A valid single-use pairing code is required for a new Android device.', 403, 'PAIRING_CODE_REQUIRED');
