@@ -83,3 +83,28 @@ test('durable provider failures persist error history and quota cooldowns', asyn
     else process.env.VERCEL = previous;
   }
 });
+
+test('durable Cloudflare usage enforces the daily free Neuron ceiling', async () => {
+  const previous = process.env.VERCEL;
+  process.env.VERCEL = '1';
+  try {
+    const fake = fakeFirestore();
+    const uid = 'quota-events-cloudflare';
+    await persistProviderUsageEvent({
+      uid,
+      provider: 'cloudflare',
+      model: 'workers-ai-model',
+      inputTokens: 10,
+      outputTokens: 10,
+      explicitNeuronsUsed: 10_000,
+    }, fake.firestore);
+    const state = await loadUserAiQuotaState(uid, createDefaultAiState, fake.firestore);
+    assert.equal(state.perProvider.cloudflare.neuronsUsedToday, 10_000);
+    assert.equal(state.perProvider.cloudflare.verificationStatus, 'quota_exhausted');
+    assert.equal(state.perProvider.cloudflare.requestsRemaining, 0);
+    assert.ok(state.perProvider.cloudflare.cooldownUntil);
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
+});
