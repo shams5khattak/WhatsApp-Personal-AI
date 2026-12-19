@@ -95,6 +95,13 @@ fun PairingAndDeviceScreen(
                     colors = inputColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (backendUrlInput.isBlank()) {
+                    Text(
+                        text = "Backend not configured. Enter the deployed public HTTPS API URL before pairing. Preview links that require browser sign-in will not work here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = luxury.textSecondary,
+                    )
+                }
                 OutlinedButton(
                     onClick = { onSaveBackendUrl(backendUrlInput) },
                     modifier = Modifier.fillMaxWidth(),
