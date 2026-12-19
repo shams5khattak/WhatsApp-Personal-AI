@@ -885,6 +885,12 @@ export async function createApp(
         }
         try {
           const uid = req.authUser!.uid;
+          const persistedPause = await readPersistedEmergencyPause(uid);
+          if (persistedPause) {
+            const userState = getUserState(uid);
+            userState.emergencyPause = persistedPause.emergencyPause;
+            userState.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+          }
           const persistedState = await loadUserAiQuotaState(uid, createDefaultAiState);
           replaceUserAiState(uid, persistedState);
           next();
