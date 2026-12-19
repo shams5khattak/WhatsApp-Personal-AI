@@ -97,3 +97,53 @@ class ReminderBootReceiver : BroadcastReceiver() {
         private const val WORK_NAME = "whatsapp_personal_ai_reminder_boot_restore"
     }
 }
+
+
+/**
+ * Best-effort periodic reconciliation. WorkManager may defer execution; this is not
+ * an exact-time scheduler. The server remains authoritative for due checks and pause.
+ */
+class AutomationReconcileWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val vault = CompanionVault(EncryptedSharedPreferencesVault(applicationContext))
+        if (!vault.isPaired() || vault.isDeviceRevoked()) return Result.success()
+        if (vault.getBackendUrl().isBlank()) return Result.success()
+
+        val user = FirebaseAuth.getInstance().currentUser ?: return Result.retry()
+        if (vault.getBoundUid() != user.uid) return Result.success()
+
+        val api = BackendApiClient(vault) {
+            FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
+        }
+
+        return try {
+            val status = api.getSystemStatus()
+            if (status.emergencyPause) {
+                vault.setEmergencyPauseCached(true)
+                return Result.success()
+            }
+            vault.setEmergencyPauseCached(false)
+            api.reconcileScheduledAutomations()
+            Result.success()
+        } catch (_: DeviceRevokedException) {
+            vault.setDeviceRevoked(true)
+            vault.setPaired(false)
+            ReminderNotificationHelper.syncReminderAlarms(applicationContext, emptyList(), true)
+            Result.success()
+        } catch (_: EmergencyPauseException) {
+            vault.setEmergencyPauseCached(true)
+            Result.success()
+        } catch (error: BackendApiException) {
+            if (error.statusCode == 0 || error.statusCode == 400 || error.statusCode == 404) {
+                Result.failure()
+            } else {
+                Result.retry()
+            }
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
