@@ -5,12 +5,18 @@ import { claimAutomationOccurrence, settleAutomationOccurrence } from './automat
 
 function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
   const records = new Map(Object.entries(initial));
+  let transactionTail: Promise<void> = Promise.resolve();
   const firestore = {
     collection: (_name: string) => ({ doc: (id: string) => ({ id }) }),
     runTransaction: async <T>(callback: (transaction: {
       get: (ref: { id: string }) => Promise<{ id: string; exists: boolean; data: () => Record<string, unknown> | undefined }>;
       set: (ref: { id: string }, value: Record<string, unknown>, options?: { merge?: boolean }) => void;
     }) => Promise<T>) => {
+      const previous = transactionTail;
+      let release!: () => void;
+      transactionTail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
       const writes: Array<{ id: string; value: Record<string, unknown>; merge: boolean }> = [];
       const result = await callback({
         get: async (ref) => {
@@ -24,6 +30,9 @@ function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
         records.set(write.id, write.merge ? { ...previous, ...write.value } : write.value);
       }
       return result;
+      } finally {
+        release();
+      }
     },
   };
   return { firestore: firestore as unknown as Firestore, records };
@@ -155,4 +164,20 @@ test('retryable settlement requires a finite retry timestamp', async () => {
     settlement: { state: 'retryable', nextAttemptAtMs: Number.NaN },
     nowMs: 10_001_000, firestore: fake.firestore,
   }), /INVALID_AUTOMATION_LEASE_RETRY_TIME/);
+});
+
+
+test('concurrent workers cannot claim the same occurrence twice', async () => {
+  const fake = fakeFirestore();
+  const base = {
+    uid: 'owner_concurrent', ruleId: 'rule_concurrent',
+    occurrenceKey: 'occ_concurrent', nowMs: 11_000_000,
+    firestore: fake.firestore,
+  };
+  const [first, second] = await Promise.all([
+    claimAutomationOccurrence({ ...base, workerId: 'worker_a' }),
+    claimAutomationOccurrence({ ...base, workerId: 'worker_b' }),
+  ]);
+  assert.equal([first, second].filter((claim) => claim.claimed).length, 1);
+  assert.ok([first.reason, second.reason].includes('already_claimed'));
 });
