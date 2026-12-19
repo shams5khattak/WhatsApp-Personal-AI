@@ -665,7 +665,9 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
   }
 };
 
-async function startServer(): Promise<void> {
+export async function createApp(
+  options: { startScheduler?: boolean } = {},
+): Promise<express.Express> {
   const app = express();
   app.disable('x-powered-by');
 
@@ -3678,9 +3680,11 @@ async function startServer(): Promise<void> {
     res.json({ deleted: true, status: buildSystemStatus(authUser) });
   });
 
-  startBackgroundPlannerScheduler({
-    isEmergencyPaused: (uid) => getUserState(uid).emergencyPause,
-  });
+  if (options.startScheduler !== false) {
+    startBackgroundPlannerScheduler({
+      isEmergencyPaused: (uid) => getUserState(uid).emergencyPause,
+    });
+  }
 
   if (IS_PRODUCTION) {
     const distDir = path.join(__dirname, 'dist');
@@ -3697,12 +3701,23 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   }
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createApp();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`WhatsApp Personal AI server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1] as string);
+
+if (isDirectExecution) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
