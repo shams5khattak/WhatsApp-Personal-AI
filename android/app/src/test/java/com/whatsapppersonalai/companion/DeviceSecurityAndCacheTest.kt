@@ -65,6 +65,44 @@ class DeviceSecurityAndCacheTest {
     }
 
     @Test
+    fun backendUrlRequiresExplicitPublicEndpointAndRejectsLookalikeLocalHosts() {
+        val raw = InMemoryKeyValueVault()
+        val vault = CompanionVault(raw)
+
+        assertEquals("", vault.getBackendUrl())
+        vault.setBackendUrl("https://api.example.com")
+        assertEquals("https://api.example.com", vault.getBackendUrl())
+
+        val rejected = listOf(
+            "http://10.0.2.2.evil.example",
+            "http://10.0.2.2@evil.example",
+            "https://user:pass@api.example.com",
+            "https://api.example.com?redirect=evil",
+            "https://api.example.com/unexpected-base-path",
+        )
+        rejected.forEach { candidate ->
+            assertFalse(runCatching { vault.setBackendUrl(candidate) }.isSuccess)
+        }
+
+        vault.setBackendUrl("http://10.0.2.2:3000")
+        assertEquals("http://10.0.2.2:3000", vault.getBackendUrl())
+    }
+
+    @Test
+    fun removesPreviouslySavedProtectedPreviewBackendUrl() {
+        val raw = InMemoryKeyValueVault()
+        raw.putString(
+            "backend_url",
+            "https://ais-dev-64boqlv3wgjqlmnoty5v62-235028579549.asia-southeast1.run.app",
+        )
+
+        val vault = CompanionVault(raw)
+
+        assertEquals("", vault.getBackendUrl())
+        assertEquals(null, raw.getString("backend_url"))
+    }
+
+    @Test
     fun offlineQueueIsolatesUsersAndDropsNonWhatsAppPackages() {
         val raw = InMemoryKeyValueVault()
         val cache = OfflineQueueAndCache(raw)
