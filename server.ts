@@ -4064,6 +4064,14 @@ export async function createApp(
     const outcomes: Array<{ ruleId: string; status: string; reason?: string }> = [];
 
     for (const rule of dueRules) {
+      if (rule.actionType === 'prepare_whatsapp_reply_draft') {
+        outcomes.push({
+          ruleId: rule.id,
+          status: 'blocked_unsafe_scheduled_action',
+          reason: 'Scheduled rules require a source message event before preparing a WhatsApp reply.',
+        });
+        continue;
+      }
       const localDate = getLocalDateAndTime(nowMs, rule.timezone).date;
       const maxAttempts = Math.max(1, Math.min(6, rule.maxRetries + 1));
       let claim;
