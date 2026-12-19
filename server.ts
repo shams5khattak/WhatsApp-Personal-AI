@@ -74,6 +74,12 @@ import {
   updateTask,
 } from './server/planner/plannerService.ts';
 import { getOwnedDocument, listOwnedDocuments } from './server/userFirestoreRepository.ts';
+import {
+  clearPersistedNotificationEvents,
+  listPersistedNotificationEvents,
+  persistNotificationEvent,
+  updatePersistedNotificationAction,
+} from './server/notificationPersistence.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
 import {
@@ -2639,6 +2645,15 @@ export async function createApp(
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const outcome = ingestWhatsAppNotifications(authUser.uid, deviceId, body.notifications);
+      if (process.env.VERCEL === '1' && outcome.accepted.length > 0) {
+        const persistedAccepted = [];
+        for (const event of outcome.accepted) {
+          const inserted = await persistNotificationEvent(authUser.uid, event);
+          if (inserted) persistedAccepted.push(event);
+          else outcome.duplicatesSkipped += 1;
+        }
+        outcome.accepted.splice(0, outcome.accepted.length, ...persistedAccepted);
+      }
 
       let analyzedCount = 0;
       const automationExecutions = [] as ReturnType<typeof evaluateAutomationRulesForEvent>;
@@ -2697,33 +2712,39 @@ export async function createApp(
     }
   });
 
-  app.get('/api/notifications', requireVerifiedAuth, (req, res) => {
+  app.get('/api/notifications', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const rawLimit = Number(req.query.limit || 50);
-    const items = listUserNotifications(authUser.uid, Number.isFinite(rawLimit) ? rawLimit : 50);
-    res.json({
-      notifications: items,
-      count: items.length,
-    });
+    try {
+      const items = process.env.VERCEL === '1'
+        ? await listPersistedNotificationEvents(authUser.uid, Number.isFinite(rawLimit) ? rawLimit : 50)
+        : listUserNotifications(authUser.uid, Number.isFinite(rawLimit) ? rawLimit : 50);
+      res.json({ notifications: items, count: items.length });
+    } catch {
+      res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+    }
   });
 
-  app.delete('/api/notifications', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/notifications', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
-    const cleared = clearUserNotifications(authUser.uid);
-    appendUserActivityLog(
-      authUser.uid,
-      'android',
-      `Cleared ${cleared} captured notification(s)`,
-      'User cleared synced WhatsApp notification buffer.',
-      'Web Console',
-    );
-    res.json({
-      cleared,
-      status: buildSystemStatus(authUser),
-    });
+    try {
+      const cleared = process.env.VERCEL === '1'
+        ? await clearPersistedNotificationEvents(authUser.uid)
+        : clearUserNotifications(authUser.uid);
+      appendUserActivityLog(
+        authUser.uid,
+        'android',
+        `Cleared ${cleared} captured notification(s)`,
+        'User cleared synced WhatsApp notification buffer.',
+        'Web Console',
+      );
+      res.json({ cleared, status: buildSystemStatus(authUser) });
+    } catch {
+      res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+    }
   });
 
-  app.post('/api/notifications/:notificationId/action-result', requireVerifiedAuth, (req, res) => {
+  app.post('/api/notifications/:notificationId/action-result', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2749,12 +2770,25 @@ export async function createApp(
       return;
     }
 
-    const updated = recordNotificationActionResult(
-      authUser.uid,
-      req.params.notificationId,
-      actionStatus,
-      typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
-    );
+    let updated;
+    try {
+      updated = process.env.VERCEL === '1'
+        ? await updatePersistedNotificationAction(
+            authUser.uid,
+            req.params.notificationId,
+            actionStatus,
+            typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
+          )
+        : recordNotificationActionResult(
+            authUser.uid,
+            req.params.notificationId,
+            actionStatus,
+            typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
+          );
+    } catch {
+      res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+      return;
+    }
     if (!updated) {
       res.status(404).json({
         error: 'Notification event not found for this user.',
