@@ -2,7 +2,7 @@ import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { getAdminFirestore } from './firestoreAdmin.ts';
 import { assertValidOwnerId } from './userFirestoreRepository.ts';
 
-const SETTINGS_COLLECTION = 'userSettings';
+const SETTINGS_COLLECTION = 'userSecuritySettings';
 
 export interface EmergencyPauseState {
   emergencyPause: boolean;
