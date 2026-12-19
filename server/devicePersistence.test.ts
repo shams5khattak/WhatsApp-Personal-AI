@@ -127,3 +127,68 @@ test('persisted pairing code cannot be consumed by a different owner', async () 
   const result = await consumePersistedPairingCode('pairing-owner-b', generated.pairingCode, firestore);
   assert.deepEqual(result, { ok: false, code: 'INVALID_PAIRING_CODE' });
 });
+
+function revokedDeviceFirestore(ownerId: string) {
+  const ref = { id: 'android_revoked_01' };
+  const firestore = {
+    collection: (name: string) => {
+      assert.equal(name, 'devices');
+      return { doc: () => ref };
+    },
+    runTransaction: async <T>(callback: (tx: {
+      get: (target: unknown) => Promise<{ exists: boolean; data: () => unknown }>;
+      set: (target: unknown, value: unknown) => void;
+    }) => Promise<T>) => callback({
+      get: async () => ({
+        exists: true,
+        data: () => ({ ownerId, status: 'revoked' }),
+      }),
+      set: () => {
+        throw new Error('A revoked device must never be overwritten.');
+      },
+    }),
+  };
+  return firestore as unknown as Firestore;
+}
+
+test('device persistence permanently rejects attempts to reactivate a revoked device', async () => {
+  const device = {
+    id: 'android_revoked_01',
+    deviceName: 'Previously Revoked',
+    userNickname: null,
+    platform: 'android' as const,
+    status: 'active' as const,
+    appVersion: null,
+    androidVersion: null,
+    notificationPermissionGranted: true,
+    listenerActive: true,
+    pairedAt: new Date().toISOString(),
+    revokedAt: null,
+    lastSeenAt: new Date().toISOString(),
+  };
+  await assert.rejects(
+    saveOwnedDevice('device-owner', device, revokedDeviceFirestore('device-owner')),
+    /DEVICE_REVOKED/,
+  );
+});
+
+test('device persistence rejects a foreign owner before writing device data', async () => {
+  const device = {
+    id: 'android_revoked_01',
+    deviceName: 'Foreign Device',
+    userNickname: null,
+    platform: 'android' as const,
+    status: 'active' as const,
+    appVersion: null,
+    androidVersion: null,
+    notificationPermissionGranted: false,
+    listenerActive: false,
+    pairedAt: null,
+    revokedAt: null,
+    lastSeenAt: new Date().toISOString(),
+  };
+  await assert.rejects(
+    saveOwnedDevice('device-owner-a', device, revokedDeviceFirestore('device-owner-b')),
+    /DEVICE_OWNER_MISMATCH/,
+  );
+});
