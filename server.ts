@@ -3706,20 +3706,21 @@ export async function createApp(
   return app;
 }
 
-async function startServer(): Promise<void> {
-  const app = await createApp();
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`WhatsApp Personal AI server listening on http://0.0.0.0:${PORT}`);
-  });
-}
-
 const isDirectExecution =
   Boolean(process.argv[1]) &&
   fileURLToPath(import.meta.url) === path.resolve(process.argv[1] as string);
 
+// Vercel detects the root server.ts entrypoint and serves this exported Express
+// app as one function. Local execution keeps the existing listener + scheduler.
+const app = await createApp({
+  startScheduler: isDirectExecution,
+  serveFrontend: isDirectExecution,
+});
+
+export default app;
+
 if (isDirectExecution) {
-  startServer().catch((err) => {
-    console.error('Failed to start server:', err);
-    process.exit(1);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`WhatsApp Personal AI server listening on http://0.0.0.0:${PORT}`);
   });
 }
