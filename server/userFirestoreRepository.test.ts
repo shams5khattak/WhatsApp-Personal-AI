@@ -43,8 +43,9 @@ function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
     };
   };
   const firestore = {
-    collection: (collection: string) => ({
+    collection: (_collection: string) => ({
       doc: (id: string) => ({
+        id,
         get: async () => makeSnapshot(id),
         set: async (value: Record<string, unknown>, options?: { merge?: boolean }) => {
           const previous = records.get(id) ?? {};
@@ -53,11 +54,11 @@ function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
       }),
     }),
     runTransaction: async <T>(callback: (transaction: {
-      get: (ref: { get: () => Promise<ReturnType<typeof makeSnapshot>> }) => Promise<ReturnType<typeof makeSnapshot>>;
-      delete: (ref: { get: () => Promise<ReturnType<typeof makeSnapshot>> }) => void;
+      get: (ref: { id: string; get: () => Promise<ReturnType<typeof makeSnapshot>> }) => Promise<ReturnType<typeof makeSnapshot>>;
+      delete: (ref: { id: string; get: () => Promise<ReturnType<typeof makeSnapshot>> }) => void;
     }) => Promise<T>) => callback({
       get: (ref) => ref.get(),
-      delete: (ref) => { void ref.get().then((snapshot) => { if (snapshot.exists) records.delete(snapshot.id); }); },
+      delete: (ref) => { records.delete(ref.id); },
     }),
   };
   return { firestore: firestore as unknown as Firestore, records };
