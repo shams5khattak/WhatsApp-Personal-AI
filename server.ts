@@ -804,7 +804,6 @@ export async function createApp(
         '/api/ai/providers/:providerId/test',
         '/api/ai/intent',
         '/api/ai/chat',
-        '/api/ai/chat/stream',
         '/api/voice/respond',
         '/api/memories/extract',
         '/api/intelligence/events/process',
