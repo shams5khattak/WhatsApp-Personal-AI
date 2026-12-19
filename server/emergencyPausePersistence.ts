@@ -1,4 +1,4 @@
-import type { Firestore } from 'firebase-admin/firestore';
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { getAdminFirestore } from './firestoreAdmin.ts';
 import { assertValidOwnerId } from './userFirestoreRepository.ts';
 
@@ -41,7 +41,7 @@ export async function getOrInitializeEmergencyPause(
       ownerId: uid,
       emergencyPause: legacyFallback === true,
       emergencyPauseUpdatedAt: legacyFallback === true ? now : null,
-      updatedAt: now,
+      updatedAt: Timestamp.fromDate(new Date(now)),
     };
     transaction.set(ref, state);
     return {
@@ -84,7 +84,7 @@ export async function setPersistedEmergencyPause(
       ownerId: uid,
       emergencyPause: paused,
       emergencyPauseUpdatedAt: now,
-      updatedAt: now,
+      updatedAt: Timestamp.fromDate(new Date(now)),
     }, { merge: true });
     return { emergencyPause: paused, emergencyPauseUpdatedAt: now };
   });
