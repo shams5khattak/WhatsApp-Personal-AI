@@ -199,3 +199,19 @@ test('retry delay is capped to a bounded thirty-day window', async () => {
   const nextAttemptAt = (stored.nextAttemptAt as { toMillis: () => number }).toMillis();
   assert.equal(nextAttemptAt, nowMs + 1_000 + 30 * 24 * 60 * 60_000);
 });
+
+
+test('a later worker cannot raise the persisted occurrence attempt ceiling', async () => {
+  const fake = fakeFirestore();
+  const args = {
+    uid: 'owner_a', ruleId: 'rule_pinned_limit', occurrenceKey: 'occ_pinned_limit',
+    leaseMs: 5_000, maxAttempts: 1, firestore: fake.firestore,
+  };
+  const first = await claimAutomationOccurrence({ ...args, workerId: 'worker_1', nowMs: 13_000_000 });
+  const second = await claimAutomationOccurrence({
+    ...args, maxAttempts: 10, workerId: 'worker_2', nowMs: 13_006_000,
+  });
+  assert.equal(first.claimed, true);
+  assert.equal(second.reason, 'attempts_exhausted');
+  assert.equal(second.attemptNumber, 1);
+});
