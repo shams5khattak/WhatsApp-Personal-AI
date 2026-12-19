@@ -2723,7 +2723,7 @@ export async function createApp(
         notificationPermissionGranted: body.notificationPermissionGranted,
         listenerActive: body.listenerActive,
         pairingCode: process.env.VERCEL === '1' ? undefined : body.pairingCode,
-      });
+      }, process.env.VERCEL !== '1');
       if (process.env.VERCEL === '1') {
         const persisted = await consumePairingCodeAndSaveOwnedDevice(
           authUser.uid,
@@ -2740,6 +2740,8 @@ export async function createApp(
                 : 'Pairing code was not recognized for this account.';
           throw new DeviceSecurityError(message, 403, code);
         }
+        // Commit the in-memory view only after the durable Firestore transaction succeeds.
+        syncDevicesIntoServerStore(authUser.uid, [device]);
       }
 
       appendUserActivityLog(
