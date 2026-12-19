@@ -108,3 +108,27 @@ test('quota persistence preserves concurrent increments through serialized trans
   const reloaded = await loadUserAiQuotaState(uid, createDefaultAiState, fake.firestore);
   assert.equal(reloaded.usage.requestsToday, 30);
 });
+
+test('quota persistence rejects a malformed state envelope instead of hydrating partial data', async () => {
+  const fake = fakeFirestore({
+    ownerId: 'quota-malformed-user',
+    schemaVersion: 1,
+    state: { preferences: {}, usage: {}, perProvider: {}, providerMeta: {}, diagnosticLogs: [], utcDayKey: '2026-12-19' },
+  });
+  await assert.rejects(
+    loadUserAiQuotaState('quota-malformed-user', createDefaultAiState, fake.firestore),
+    /QUOTA_STATE_INVALID/,
+  );
+});
+
+test('quota persistence rejects unsupported schema versions', async () => {
+  const fake = fakeFirestore({
+    ownerId: 'quota-old-schema-user',
+    schemaVersion: 999,
+    state: createDefaultAiState(),
+  });
+  await assert.rejects(
+    loadUserAiQuotaState('quota-old-schema-user', createDefaultAiState, fake.firestore),
+    /QUOTA_SCHEMA_UNSUPPORTED/,
+  );
+});
