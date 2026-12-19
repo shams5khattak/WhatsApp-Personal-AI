@@ -75,7 +75,7 @@ import {
 } from './server/planner/plannerService.ts';
 import { deleteOwnedDocument, getOwnedDocument, listOwnedDocuments, saveOwnedDocument } from './server/userFirestoreRepository.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
-import { getOrInitializeEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
+import { getOrInitializeEmergencyPause, readPersistedEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
 import {
@@ -760,6 +760,22 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
     }
     const deviceId = req.header('x-device-id');
     assertDeviceNotRevoked(authUser.uid, deviceId);
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await readPersistedEmergencyPause(authUser.uid);
+        if (persistedPause) {
+          const state = getUserState(authUser.uid);
+          state.emergencyPause = persistedPause.emergencyPause;
+          state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+        }
+      } catch {
+        res.status(503).json({
+          error: 'Security settings are temporarily unavailable. Protected actions are blocked until they can be verified.',
+          code: 'SECURITY_SETTINGS_UNAVAILABLE',
+        });
+        return;
+      }
+    }
     if (process.env.VERCEL === '1' && deviceId) {
       const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', deviceId);
       if (persistedDevice?.status === 'revoked') {
