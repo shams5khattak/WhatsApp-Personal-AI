@@ -181,6 +181,6 @@ test('transactional provider preference updates still reject paid mode', async (
       },
       fake.firestore,
     ),
-    (error: unknown) => error instanceof Error && /PAID_MODE_DISABLED/.test(error.message),
+    (error: unknown) => error instanceof Error && (error as Error & { code?: unknown }).code === 'PAID_MODE_DISABLED',
   );
 });
