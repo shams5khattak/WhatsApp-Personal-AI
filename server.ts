@@ -73,7 +73,7 @@ import {
   updateReminderDeliveryStatus,
   updateTask,
 } from './server/planner/plannerService.ts';
-import { listOwnedDocuments } from './server/userFirestoreRepository.ts';
+import { getOwnedDocument, listOwnedDocuments } from './server/userFirestoreRepository.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
 import {
@@ -652,7 +652,18 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
       });
       return;
     }
-    assertDeviceNotRevoked(authUser.uid, req.header('x-device-id'));
+    const deviceId = req.header('x-device-id');
+    assertDeviceNotRevoked(authUser.uid, deviceId);
+    if (process.env.VERCEL === '1' && deviceId) {
+      const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', deviceId);
+      if (persistedDevice?.status === 'revoked') {
+        throw new DeviceSecurityError(
+          'This companion device has been revoked. Pair a new session after signing in.',
+          403,
+          'DEVICE_REVOKED',
+        );
+      }
+    }
     req.authUser = authUser;
     next();
   } catch (err) {
