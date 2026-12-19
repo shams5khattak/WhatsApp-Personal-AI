@@ -85,7 +85,7 @@ import {
 } from './server/notificationPersistence.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
-import type { TaskRecord } from './src/types/system.ts';
+import type { ReminderRecord, TaskRecord } from './src/types/system.ts';
 import {
   MAX_AUDIO_BYTES,
   normalizeSpokenHindiTranscript,
@@ -500,6 +500,26 @@ async function deletePersistedPlannerTask(uid: string, taskId: string): Promise<
   } catch (error) {
     console.error('Planner task Firestore deletion failed:', error);
     throw new PlannerError('Task storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistPlannerReminder(uid: string, reminder: ReminderRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'reminders', reminder.id, reminder as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Planner reminder Firestore persistence failed:', error);
+    throw new PlannerError('Reminder storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function deletePersistedPlannerReminder(uid: string, reminderId: string): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await deleteOwnedDocument(uid, 'reminders', reminderId);
+  } catch (error) {
+    console.error('Planner reminder Firestore deletion failed:', error);
+    throw new PlannerError('Reminder storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
   }
 }
 
@@ -3639,7 +3659,7 @@ export async function createApp(
     });
   });
 
-  app.post('/api/reminders', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3674,6 +3694,7 @@ export async function createApp(
       });
 
       if (!created.duplicate) {
+        await persistPlannerReminder(authUser.uid, created.reminder);
         appendUserActivityLog(
           authUser.uid,
           'preferences',
@@ -3692,7 +3713,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/reminders/reconcile', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/reconcile', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -3710,7 +3731,7 @@ export async function createApp(
     });
   });
 
-  app.patch('/api/reminders/:reminderId', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/reminders/:reminderId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3725,13 +3746,14 @@ export async function createApp(
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const reminder = updateReminder(authUser.uid, req.params.reminderId, body);
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/snooze', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/snooze', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3749,13 +3771,14 @@ export async function createApp(
         req.params.reminderId,
         Number(body.minutes ?? 15),
       );
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/reschedule', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/reschedule', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3775,13 +3798,14 @@ export async function createApp(
         body.scheduledTime,
         body.timezone,
       );
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/complete', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/complete', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3794,13 +3818,15 @@ export async function createApp(
 
     try {
       const outcome = completeReminder(authUser.uid, req.params.reminderId);
+      await persistPlannerReminder(authUser.uid, outcome.completedReminder);
+      if (outcome.nextOccurrence) await persistPlannerReminder(authUser.uid, outcome.nextOccurrence);
       res.json({ ...outcome, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/delivery-status', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/delivery-status', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const ds = body.deliveryStatus as ReminderDeliveryStatus;
@@ -3819,13 +3845,14 @@ export async function createApp(
 
     try {
       const reminder = updateReminderDeliveryStatus(authUser.uid, req.params.reminderId, ds);
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.delete('/api/reminders/:reminderId', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/reminders/:reminderId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3839,6 +3866,12 @@ export async function createApp(
     const deleted = deleteReminder(authUser.uid, req.params.reminderId);
     if (!deleted) {
       res.status(404).json({ error: 'Reminder not found.', code: 'REMINDER_NOT_FOUND' });
+      return;
+    }
+    try {
+      await deletePersistedPlannerReminder(authUser.uid, req.params.reminderId);
+    } catch (err) {
+      sendAiError(res, err);
       return;
     }
     res.json({ deleted: true, status: buildSystemStatus(authUser) });
