@@ -85,7 +85,7 @@ import {
 } from './server/notificationPersistence.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
-import type { ReminderRecord, TaskRecord } from './src/types/system.ts';
+import type { AutomationExecutionRecord, AutomationRuleRecord, ReminderRecord, TaskRecord } from './src/types/system.ts';
 import {
   MAX_AUDIO_BYTES,
   normalizeSpokenHindiTranscript,
@@ -520,6 +520,36 @@ async function deletePersistedPlannerReminder(uid: string, reminderId: string): 
   } catch (error) {
     console.error('Planner reminder Firestore deletion failed:', error);
     throw new PlannerError('Reminder storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistAutomationRule(uid: string, rule: AutomationRuleRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'automationRules', rule.id, rule as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Automation rule Firestore persistence failed:', error);
+    throw new PlannerError('Automation storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistAutomationExecution(uid: string, execution: AutomationExecutionRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'automationExecutions', execution.id, execution as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Automation execution Firestore persistence failed:', error);
+    throw new PlannerError('Automation history is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function deletePersistedAutomationRule(uid: string, ruleId: string): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await deleteOwnedDocument(uid, 'automationRules', ruleId);
+  } catch (error) {
+    console.error('Automation rule Firestore deletion failed:', error);
+    throw new PlannerError('Automation storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
   }
 }
 
@@ -3906,7 +3936,7 @@ export async function createApp(
     });
   });
 
-  app.post('/api/automations', requireVerifiedAuth, (req, res) => {
+  app.post('/api/automations', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3924,6 +3954,7 @@ export async function createApp(
         authUser.uid,
         body as Parameters<typeof createAutomationRule>[1],
       );
+      await persistAutomationRule(authUser.uid, rule);
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -3937,7 +3968,7 @@ export async function createApp(
     }
   });
 
-  app.patch('/api/automations/:ruleId', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/automations/:ruleId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3952,13 +3983,14 @@ export async function createApp(
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const rule = updateAutomationRule(authUser.uid, req.params.ruleId, body);
+      await persistAutomationRule(authUser.uid, rule);
       res.json({ rule, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/automations/:ruleId/toggle', requireVerifiedAuth, (req, res) => {
+  app.post('/api/automations/:ruleId/toggle', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3977,13 +4009,14 @@ export async function createApp(
 
     try {
       const rule = toggleAutomationRule(authUser.uid, req.params.ruleId, body.enabled);
+      await persistAutomationRule(authUser.uid, rule);
       res.json({ rule, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/automations/:ruleId/run', requireVerifiedAuth, (req, res) => {
+  app.post('/api/automations/:ruleId/run', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -3999,6 +4032,12 @@ export async function createApp(
         emergencyPaused: true,
         sourceEvent,
       });
+      try {
+        await persistAutomationExecution(authUser.uid, execution);
+      } catch (err) {
+        sendAiError(res, err);
+        return;
+      }
       res.status(423).json({
         error: 'Emergency Pause is active. Automation execution blocked and logged.',
         code: 'EMERGENCY_PAUSE_ACTIVE',
@@ -4020,6 +4059,9 @@ export async function createApp(
             draftText,
           })?.id ?? null,
       });
+      await persistAutomationExecution(authUser.uid, execution);
+      const updatedRule = listAutomationRules(authUser.uid).find((rule) => rule.id === req.params.ruleId);
+      if (updatedRule) await persistAutomationRule(authUser.uid, updatedRule);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -4038,7 +4080,7 @@ export async function createApp(
     }
   });
 
-  app.delete('/api/automations/:ruleId', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/automations/:ruleId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -4052,6 +4094,12 @@ export async function createApp(
     const deleted = deleteAutomationRule(authUser.uid, req.params.ruleId);
     if (!deleted) {
       res.status(404).json({ error: 'Automation rule not found.', code: 'RULE_NOT_FOUND' });
+      return;
+    }
+    try {
+      await deletePersistedAutomationRule(authUser.uid, req.params.ruleId);
+    } catch (err) {
+      sendAiError(res, err);
       return;
     }
     res.json({ deleted: true, status: buildSystemStatus(authUser) });
