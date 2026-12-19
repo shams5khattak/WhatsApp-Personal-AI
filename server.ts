@@ -3090,6 +3090,9 @@ export async function createApp(
       for (const execution of automationExecutions) {
         await persistAutomationExecution(authUser.uid, execution as unknown as AutomationExecutionRecord);
       }
+      for (const rule of listAutomationRules(authUser.uid)) {
+        await persistAutomationRule(authUser.uid, rule);
+      }
 
       if (outcome.processed.length > 0) {
         appendUserActivityLog(
@@ -3190,6 +3193,9 @@ export async function createApp(
       });
 
       await persistCommunicationRecord(authUser.uid, 'contactMappings', outcome.mapping as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      for (const event of outcome.updatedEvents) {
+        await persistCommunicationRecord(authUser.uid, 'communicationEvents', event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      }
       appendUserActivityLog(
         authUser.uid,
         'preferences',
