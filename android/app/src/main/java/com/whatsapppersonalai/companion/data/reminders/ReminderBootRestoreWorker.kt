@@ -40,18 +40,18 @@ class ReminderBootRestoreWorker(
 
         return try {
             val status = api.getSystemStatus()
+            val reminders = api.fetchReminders()
             if (status.emergencyPause) {
                 vault.setEmergencyPauseCached(true)
                 ReminderNotificationHelper.syncReminderAlarms(
                     context = applicationContext,
-                    reminders = emptyList(),
+                    reminders = reminders,
                     emergencyPaused = true,
                 )
                 return Result.success()
             }
 
             vault.setEmergencyPauseCached(false)
-            val reminders = api.fetchReminders()
             ReminderNotificationHelper.syncReminderAlarms(
                 context = applicationContext,
                 reminders = reminders,
