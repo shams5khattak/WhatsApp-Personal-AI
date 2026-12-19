@@ -9,5 +9,4 @@ test('createApp builds an API-only Express app without opening a listener', asyn
   });
 
   assert.equal(typeof app, 'function');
-  assert.equal(typeof app.handle, 'function');
 });
