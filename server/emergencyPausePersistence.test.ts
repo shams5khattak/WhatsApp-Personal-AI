@@ -20,6 +20,7 @@ function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
       };
     },
   });
+  type FakeDocument = ReturnType<typeof ref>;
   const firestore = {
     collection: (_name: string) => ({
       doc: (id: string) => ({
@@ -31,8 +32,8 @@ function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
       }),
     }),
     runTransaction: async <T>(callback: (transaction: {
-      get: (document: ReturnType<typeof ref>) => Promise<Awaited<ReturnType<typeof ref.get>>>;
-      set: (document: ReturnType<typeof ref>, value: Record<string, unknown>, options?: { merge?: boolean }) => void;
+      get: (document: FakeDocument) => Promise<Awaited<ReturnType<FakeDocument['get']>>>;
+      set: (document: FakeDocument, value: Record<string, unknown>, options?: { merge?: boolean }) => void;
     }) => Promise<T>) => callback({
       get: (document) => document.get(),
       set: (document, value, options) => {
