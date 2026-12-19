@@ -58,6 +58,10 @@ The application can verify Firebase ID tokens without a service-account private 
 No deployment, billing change, or paid-service activation is performed by this guide.
 
 
+## Durable Emergency Pause
+
+On Vercel, Emergency Pause is persisted in the server-only `userSecuritySettings/{uid}` collection. Verified protected requests and system-status reads hydrate this authoritative state before reporting status or running protected actions. A stale client preference cannot overwrite an existing server value. If the Firestore read/write fails, protected actions fail closed and pause changes are not reported as successful. This collection is accessed through Firebase Admin only; client Firestore rules remain default-deny.
+
 ## Reminder delivery and serverless catch-up behavior
 
 The Android Companion already provides a device-local reminder delivery path:
