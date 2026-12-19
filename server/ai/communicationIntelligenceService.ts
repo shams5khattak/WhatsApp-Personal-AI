@@ -1597,6 +1597,7 @@ export function replaceCommunicationStoreFromClient(params: {
   drafts?: unknown[];
   suggestions?: unknown[];
   mappings?: unknown[];
+  summaries?: unknown[];
 }): void {
   stores.delete(params.uid);
   hydrateCommunicationStoreFromClient(params);
@@ -1608,8 +1609,9 @@ export function hydrateCommunicationStoreFromClient(params: {
   drafts?: unknown[];
   suggestions?: unknown[];
   mappings?: unknown[];
+  summaries?: unknown[];
 }): void {
-  const { uid, events = [], drafts = [], suggestions = [], mappings = [] } = params;
+  const { uid, events = [], drafts = [], suggestions = [], mappings = [], summaries = [] } = params;
   const store = getStore(uid);
 
   if (Array.isArray(events)) {
@@ -1654,5 +1656,17 @@ export function hydrateCommunicationStoreFromClient(params: {
         store.mappings.set(m.senderKey, m);
       }
     }
+  }
+
+  if (Array.isArray(summaries)) {
+    for (const raw of summaries.slice(0, MAX_SUMMARIES_PER_USER)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const summary = raw as CommunicationSummaryRecord;
+      if (summary.ownerId === uid && summary.id && !store.summaries.some((item) => item.id === summary.id)) {
+        store.summaries.push(summary);
+      }
+    }
+    store.summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    store.summaries = store.summaries.slice(0, MAX_SUMMARIES_PER_USER);
   }
 }
