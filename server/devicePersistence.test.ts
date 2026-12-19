@@ -192,3 +192,14 @@ test('device persistence rejects a foreign owner before writing device data', as
     /DEVICE_OWNER_MISMATCH/,
   );
 });
+
+test('persisted pairing consumption requires the exact generated eight-character code length', async () => {
+  assert.deepEqual(
+    await consumePersistedPairingCode('device-test-user', 'ABCDEF'),
+    { ok: false, code: 'INVALID_PAIRING_CODE' },
+  );
+  assert.deepEqual(
+    await consumePersistedPairingCode('device-test-user', 'ABCDEFGHI'),
+    { ok: false, code: 'INVALID_PAIRING_CODE' },
+  );
+});
