@@ -74,7 +74,7 @@ import {
   updateTask,
 } from './server/planner/plannerService.ts';
 import { getOwnedDocument, listOwnedDocuments } from './server/userFirestoreRepository.ts';
-import { updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
+import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
 import {
@@ -764,6 +764,35 @@ export async function createApp(
     }
     smallJsonParser(req, res, next);
   });
+
+  // Vercel functions are stateless between invocations. Restore the complete
+  // owner-bound AI quota snapshot before status/provider reads so usage, cooldowns,
+  // diagnostics, and preferences survive cold starts. This middleware is read-only:
+  // transactional quota writes remain authoritative and are never overwritten here.
+  if (process.env.VERCEL === '1') {
+    app.use(
+      ['/api/system/status', '/api/ai/providers', '/api/ai/health', '/api/ai/diagnostics'],
+      requireAuth,
+      async (req, res, next) => {
+        if (req.method !== 'GET') {
+          next();
+          return;
+        }
+        try {
+          const uid = req.authUser!.uid;
+          const persistedState = await loadUserAiQuotaState(uid, createDefaultAiState);
+          replaceUserAiState(uid, persistedState);
+          next();
+        } catch (error) {
+          console.error('AI quota Firestore hydration failed:', error);
+          res.status(503).json({
+            error: 'AI usage and provider status are temporarily unavailable. Please retry.',
+            code: 'AI_QUOTA_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+  }
 
   // Vercel functions are stateless between invocations. Rehydrate the planner
   // snapshot from the user's Firestore documents before every planner request.
