@@ -64,7 +64,8 @@ The Android Companion already provides a device-local reminder delivery path:
 - When the Companion syncs the planner, it registers upcoming reminders with Android `AlarmManager` using `setAndAllowWhileIdle`.
 - The local alarm receiver checks the cached Emergency Pause and device-revocation state, then displays a reminder notification only when Android notification permission is available.
 - Because alarms are local, they can fire while the phone is offline after they have been registered. This is not cloud push delivery and does not send WhatsApp messages.
-- Android clears scheduled alarms on device reboot. The current manifest does not yet register a boot-time alarm restoration receiver; reopening/syncing the Companion is currently needed to register future alarms again.
+- Android clears scheduled alarms on device reboot. The Companion now registers a `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` receiver that queues a network-constrained WorkManager job. The job checks the server's authoritative Emergency Pause state, fetches the signed-in owner's reminders, and re-registers local alarms. If auth, backend configuration, or network access is unavailable, it does not invent a schedule; the worker retries transient failures and the user can reopen/sync the app.
+- CI verification and real-device reboot/offline tests are still required before this restoration path is considered production-verified.
 
 Vercel reminder reconciliation remains request-driven:
 - The authenticated planner dashboard and `POST /api/reminders/reconcile` reconcile reminders after planner data is hydrated from Firestore.
