@@ -68,7 +68,7 @@ export function getAdminApp(): App | null {
           const projectId = typeof parsed.project_id === 'string' ? parsed.project_id : '';
           const clientEmail = typeof parsed.client_email === 'string' ? parsed.client_email : '';
           const privateKey = typeof parsed.private_key === 'string'
-            ? parsed.private_key.replace(/\\n/g, '\\n')
+            ? parsed.private_key.replace(/\\n/g, '\n')
             : '';
           if (!projectId || projectId !== meta.projectId || !clientEmail || !privateKey) {
             throw new Error('Service account project_id, client_email or private_key is invalid.');
