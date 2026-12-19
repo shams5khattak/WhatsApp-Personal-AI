@@ -1591,6 +1591,17 @@ export function computeCommunicationDashboard(uid: string): CommunicationDashboa
   };
 }
 
+export function replaceCommunicationStoreFromClient(params: {
+  uid: string;
+  events?: unknown[];
+  drafts?: unknown[];
+  suggestions?: unknown[];
+  mappings?: unknown[];
+}): void {
+  stores.delete(params.uid);
+  hydrateCommunicationStoreFromClient(params);
+}
+
 export function hydrateCommunicationStoreFromClient(params: {
   uid: string;
   events?: unknown[];
