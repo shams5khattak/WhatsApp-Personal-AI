@@ -74,6 +74,9 @@ import {
   updateTask,
 } from './server/planner/plannerService.ts';
 import { getOwnedDocument, listOwnedDocuments } from './server/userFirestoreRepository.ts';
+import { updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
+import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
+import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
 import {
   clearPersistedNotificationEvents,
   listPersistedNotificationEvents,
@@ -993,7 +996,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/preferences/ai-provider', requireVerifiedAuth, (req, res) => {
+  app.post('/api/preferences/ai-provider', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -1005,7 +1008,25 @@ export async function createApp(
     }
 
     try {
-      const updated = setUserAiPreferences(authUser.uid, (req.body ?? {}) as Record<string, unknown>);
+      let updated;
+      if (process.env.VERCEL === '1') {
+        const persisted = await updateUserAiQuotaState(
+          authUser.uid,
+          createDefaultAiState,
+          (current) => {
+            const prefs = applyUserAiPreferencesToState(
+              current,
+              (req.body ?? {}) as Record<string, unknown>,
+              assertFreeOnlyEligible,
+            );
+            return { state: current, result: { prefs, state: current } };
+          },
+        );
+        replaceUserAiState(authUser.uid, persisted.state);
+        updated = persisted.prefs;
+      } else {
+        updated = setUserAiPreferences(authUser.uid, (req.body ?? {}) as Record<string, unknown>);
+      }
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -1015,6 +1036,10 @@ export async function createApp(
       );
       res.json(buildSystemStatus(authUser));
     } catch (err) {
+      if (process.env.VERCEL === '1' && !(err instanceof Error && 'statusCode' in err)) {
+        res.status(503).json({ error: 'AI preference storage is temporarily unavailable.', code: 'AI_QUOTA_PERSISTENCE_UNAVAILABLE' });
+        return;
+      }
       sendAiError(res, err);
     }
   });
