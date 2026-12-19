@@ -188,6 +188,7 @@ export function registerOrUpdateUserDevice(
     listenerActive?: unknown;
     pairingCode?: unknown;
   },
+  commitToStore = true,
 ): DeviceSummary {
   if (!isValidDeviceId(input.deviceId)) {
     throw new DeviceSecurityError(
@@ -272,7 +273,9 @@ export function registerOrUpdateUserDevice(
     lastSeenAt: nowIso,
   };
 
-  store.devices.set(input.deviceId, updated);
+  if (commitToStore) {
+    store.devices.set(input.deviceId, updated);
+  }
   return updated;
 }
 
