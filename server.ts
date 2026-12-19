@@ -3393,7 +3393,7 @@ export async function createApp(
   });
 
   // Phase 8: Suggestion Conversion to Persistent Task or Smart Reminder
-  app.post('/api/intelligence/suggestions/:suggestionId/convert', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/suggestions/:suggestionId/convert', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3451,6 +3451,7 @@ export async function createApp(
           contactName: found.sourceEvent?.matchedContactName ?? found.sourceEvent?.senderName ?? null,
           dedupKey: `sug_rem_${approvedSuggestion.id}`,
         });
+        await persistPlannerReminder(authUser.uid, reminder);
         appendUserActivityLog(
           authUser.uid,
           'ai',
@@ -3483,6 +3484,7 @@ export async function createApp(
         contactName: found.sourceEvent?.matchedContactName ?? found.sourceEvent?.senderName ?? null,
         dedupKey: `sug_task_${approvedSuggestion.id}`,
       });
+      await persistPlannerTask(authUser.uid, task);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3504,11 +3506,19 @@ export async function createApp(
   });
 
   // Phase 8: Planner Dashboard, Tasks CRUD, Smart Reminders & Automation Rules
-  app.get('/api/planner/dashboard', requireVerifiedAuth, (req, res) => {
+  app.get('/api/planner/dashboard', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (!state.emergencyPause) {
-      reconcileUserReminders(authUser.uid, { emergencyPaused: state.emergencyPause });
+      const reconciled = reconcileUserReminders(authUser.uid, { emergencyPaused: state.emergencyPause });
+      try {
+        for (const reminder of [...reconciled.triggeredNow, ...reconciled.missedCatchups, ...reconciled.spawnedRecurrences]) {
+          await persistPlannerReminder(authUser.uid, reminder);
+        }
+      } catch (err) {
+        sendAiError(res, err);
+        return;
+      }
     }
     res.json({
       dashboard: buildPlannerDashboard(authUser.uid, state.emergencyPause),
