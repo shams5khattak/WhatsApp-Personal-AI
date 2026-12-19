@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   createTask,
   createReminder,
+  createAutomationRule,
+  isAutomationScheduleDue,
   reconcileUserReminders,
   listTasks,
   replacePlannerStoreFromClient,
@@ -100,5 +102,46 @@ test('reminder reconciliation records missing notification permission honestly',
     permissionGranted: false,
   });
   assert.equal(outcome.triggeredNow[0]?.deliveryStatus, 'permission_blocked');
+  resetPlannerStoreForTests(uid);
+});
+
+test('scheduled automation requires a valid local HH:MM time', () => {
+  const uid = 'automation-schedule-validation-test';
+  resetPlannerStoreForTests(uid);
+  assert.throws(() => createAutomationRule(uid, {
+    name: 'Invalid schedule',
+    triggerType: 'scheduled_routine',
+    actionType: 'prepare_daily_digest',
+    scheduleCronOrTime: 'every morning',
+    timezone: 'UTC',
+  }), /INVALID_AUTOMATION_SCHEDULE/);
+  const rule = createAutomationRule(uid, {
+    name: 'Daily digest',
+    triggerType: 'daily_digest',
+    actionType: 'prepare_daily_digest',
+    scheduleCronOrTime: '09:30',
+    timezone: 'UTC',
+  });
+  assert.equal(rule.scheduleCronOrTime, '09:30');
+  resetPlannerStoreForTests(uid);
+});
+
+test('daily automation is due after local time once per local calendar day', () => {
+  const uid = 'automation-schedule-due-test';
+  resetPlannerStoreForTests(uid);
+  const rule = createAutomationRule(uid, {
+    name: 'Daily routine',
+    triggerType: 'scheduled_routine',
+    actionType: 'create_followup_task',
+    scheduleCronOrTime: '09:30',
+    timezone: 'Asia/Karachi',
+  });
+  const before = Date.parse('2026-12-18T04:29:00.000Z');
+  const after = Date.parse('2026-12-18T04:30:00.000Z');
+  assert.equal(isAutomationScheduleDue(rule, before), false);
+  assert.equal(isAutomationScheduleDue(rule, after), true);
+  assert.equal(isAutomationScheduleDue({ ...rule, lastRunAt: new Date(after).toISOString() }, after + 60_000), false);
+  const nextDay = Date.parse('2026-12-19T04:30:00.000Z');
+  assert.equal(isAutomationScheduleDue({ ...rule, lastRunAt: new Date(after).toISOString() }, nextDay), true);
   resetPlannerStoreForTests(uid);
 });
