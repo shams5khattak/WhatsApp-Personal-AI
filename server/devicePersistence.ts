@@ -59,7 +59,7 @@ export async function persistPairingCode(
   const docId = hashCode(normalized);
   const ref = collection.doc(docId);
   await firestore.runTransaction(async (tx) => {
-    const active = await collection.where('ownerId', '==', uid).where('used', '==', false).get();
+    const active = await tx.get(collection.where('ownerId', '==', uid).where('used', '==', false));
     for (const snapshot of active.docs) {
       const data = snapshot.data() as PairingRecord;
       if (data.expiresAt.toMillis() <= now) tx.delete(snapshot.ref);
