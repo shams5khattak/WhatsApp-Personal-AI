@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
   consumePersistedPairingCode,
+  consumePairingCodeAndSaveOwnedDevice,
   createSecurePairingCode,
   persistPairingCode,
   saveOwnedDevice,
@@ -202,4 +204,126 @@ test('persisted pairing consumption requires the exact generated eight-character
     await consumePersistedPairingCode('device-test-user', 'ABCDEFGHI'),
     { ok: false, code: 'INVALID_PAIRING_CODE' },
   );
+});
+
+
+function atomicDeviceFirestore(seed: Record<string, Record<string, unknown>> = {}) {
+  const records = new Map(Object.entries(seed));
+  const firestore = {
+    collection: (name: string) => ({
+      doc: (id: string) => ({ id, path: `${name}/${id}` }),
+    }),
+    runTransaction: async <T>(callback: (tx: {
+      get: (ref: { path: string }) => Promise<{ exists: boolean; data: () => unknown }>;
+      set: (ref: { path: string }, value: Record<string, unknown>) => void;
+      update: (ref: { path: string }, value: Record<string, unknown>) => void;
+      delete: (ref: { path: string }) => void;
+    }) => Promise<T>): Promise<T> => callback({
+      get: async (ref) => {
+        const value = records.get(ref.path);
+        return { exists: Boolean(value), data: () => value };
+      },
+      set: (ref, value) => { records.set(ref.path, value); },
+      update: (ref, value) => {
+        const current = records.get(ref.path);
+        if (current) records.set(ref.path, { ...current, ...value });
+      },
+      delete: (ref) => { records.delete(ref.path); },
+    }),
+  };
+  return {
+    firestore: firestore as unknown as Firestore,
+    records,
+  };
+}
+
+function atomicPairingRecord(uid: string, code: string, expiresAt = Date.now() + 60_000) {
+  const normalized = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const hash = (awaitlessSha256(normalized));
+  return {
+    [`devicePairingCodes/${hash}`]: {
+      ownerId: uid,
+      codeHash: hash,
+      expiresAt: { toMillis: () => expiresAt },
+      used: false,
+    },
+  };
+}
+
+function awaitlessSha256(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+
+test('atomic pairing registration saves the device and consumes the code together', async () => {
+  const uid = 'atomic-device-owner';
+  const code = 'ABCD-2345';
+  const { firestore, records } = atomicDeviceFirestore(atomicPairingRecord(uid, code));
+  const device = {
+    id: 'android_atomic_01',
+    deviceName: 'Atomic Test Device',
+    userNickname: null,
+    platform: 'android' as const,
+    status: 'active' as const,
+    appVersion: null,
+    androidVersion: null,
+    notificationPermissionGranted: true,
+    listenerActive: true,
+    pairedAt: new Date().toISOString(),
+    revokedAt: null,
+    lastSeenAt: new Date().toISOString(),
+  };
+
+  const result = await consumePairingCodeAndSaveOwnedDevice(uid, device, code, firestore);
+  assert.deepEqual(result, { ok: true });
+  assert.equal(records.get('devices/android_atomic_01')?.ownerId, uid);
+  assert.equal(records.get(`devicePairingCodes/${awaitlessSha256('ABCD2345')}`)?.used, true);
+});
+
+test('atomic pairing registration rejects replay without writing another device', async () => {
+  const uid = 'atomic-device-owner';
+  const code = 'ABCD-2345';
+  const { firestore, records } = atomicDeviceFirestore(atomicPairingRecord(uid, code));
+  const device = {
+    id: 'android_atomic_02',
+    deviceName: 'Replay Test Device',
+    userNickname: null,
+    platform: 'android' as const,
+    status: 'active' as const,
+    appVersion: null,
+    androidVersion: null,
+    notificationPermissionGranted: false,
+    listenerActive: false,
+    pairedAt: new Date().toISOString(),
+    revokedAt: null,
+    lastSeenAt: new Date().toISOString(),
+  };
+
+  const first = await consumePairingCodeAndSaveOwnedDevice(uid, device, code, firestore);
+  const second = await consumePairingCodeAndSaveOwnedDevice(uid, { ...device, id: 'android_atomic_03' }, code, firestore);
+  assert.deepEqual(first, { ok: true });
+  assert.deepEqual(second, { ok: false, code: 'PAIRING_CODE_USED' });
+  assert.equal(records.has('devices/android_atomic_03'), false);
+});
+
+test('atomic pairing registration does not save a device when the pairing record is missing', async () => {
+  const { firestore, records } = atomicDeviceFirestore();
+  const device = {
+    id: 'android_atomic_04',
+    deviceName: 'Missing Pairing Test',
+    userNickname: null,
+    platform: 'android' as const,
+    status: 'active' as const,
+    appVersion: null,
+    androidVersion: null,
+    notificationPermissionGranted: false,
+    listenerActive: false,
+    pairedAt: new Date().toISOString(),
+    revokedAt: null,
+    lastSeenAt: new Date().toISOString(),
+  };
+
+  const result = await consumePairingCodeAndSaveOwnedDevice('atomic-device-owner', device, 'ABCD-2345', firestore);
+  assert.deepEqual(result, { ok: false, code: 'INVALID_PAIRING_CODE' });
+  assert.equal(records.has('devices/android_atomic_04'), false);
 });
