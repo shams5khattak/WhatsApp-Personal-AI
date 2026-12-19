@@ -56,3 +56,22 @@ The application can verify Firebase ID tokens without a service-account private 
 - Run authenticated end-to-end tests against the deployed environment before changing the PR from Draft or merging it.
 
 No deployment, billing change, or paid-service activation is performed by this guide.
+
+
+## Reminder scheduler behavior and release blocker
+
+The current reminder reconciliation is request-driven in the serverless deployment:
+- The authenticated planner dashboard and `POST /api/reminders/reconcile` reconcile reminders after the user's planner data has been hydrated from Firestore.
+- This provides catch-up when the user opens the planner or the client explicitly requests reconciliation; it is not a guaranteed background delivery service.
+- The in-process interval scheduler only sees UIDs loaded into that Node process's memory. It is disabled for Vercel and must not be treated as a durable scheduler.
+- A scheduler callback is not currently wired to a durable notification-delivery provider. A reminder changing to `triggered` is not proof that a push notification or WhatsApp message was delivered.
+
+Do not enable a Vercel cron endpoint that merely scans process memory or trusts a caller-supplied UID. A production scheduler must:
+1. Enumerate due work from a trusted, indexed Firestore query (or a durable per-user schedule index), not an in-memory UID list.
+2. Acquire a Firestore transaction-based lease/claim for each reminder occurrence so overlapping cron invocations cannot dispatch it twice.
+3. Re-check owner, current reminder status, occurrence key, notification permission, and Emergency Pause before claiming or dispatching.
+4. Persist the claim, attempt, provider response, and final delivery status; make retries idempotent and bounded.
+5. Define a real delivery channel and honest failure behavior. Do not silently send WhatsApp messages; user approval and Android RemoteInput restrictions remain in force.
+6. Include tests for concurrent claims, expired leases, retries, recurrence, permission denial, Emergency Pause, and cross-owner isolation.
+
+Until those requirements are implemented and verified against a deployed Firebase/Vercel environment, scheduled reminders and automations remain a release blocker. No cron provider, billing, or external paid service has been enabled.
