@@ -44,8 +44,11 @@ export async function claimAutomationOccurrence(params: {
   validateKey(workerId, 'worker_id');
   const leaseId = leaseDocumentId(uid, ruleId, occurrenceKey);
   const ref = firestore.collection(COLLECTION).doc(leaseId);
-  const boundedLeaseMs = Math.max(5_000, Math.min(MAX_LEASE_MS, Math.floor(leaseMs)));
-  const boundedMaxAttempts = Math.max(1, Math.min(MAX_ATTEMPTS, Math.floor(maxAttempts)));
+  const safeLeaseMs = Number.isFinite(leaseMs) ? Math.floor(leaseMs) : 60_000;
+  const safeMaxAttempts = Number.isFinite(maxAttempts) ? Math.floor(maxAttempts) : 5;
+  const boundedLeaseMs = Math.max(5_000, Math.min(MAX_LEASE_MS, safeLeaseMs));
+  const boundedMaxAttempts = Math.max(1, Math.min(MAX_ATTEMPTS, safeMaxAttempts));
+  if (!Number.isFinite(nowMs)) throw new Error('INVALID_AUTOMATION_LEASE_NOW');
 
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
@@ -90,6 +93,10 @@ export async function settleAutomationOccurrence(params: {
   validateKey(workerToken, 'worker_token');
   if (!['retryable', 'completed', 'failed'].includes(settlement.state)) {
     throw new Error('INVALID_AUTOMATION_LEASE_SETTLEMENT');
+  }
+  if (!Number.isFinite(nowMs)) throw new Error('INVALID_AUTOMATION_LEASE_NOW');
+  if (settlement.state === 'retryable' && !Number.isFinite(settlement.nextAttemptAtMs)) {
+    throw new Error('INVALID_AUTOMATION_LEASE_RETRY_TIME');
   }
   const ref = firestore.collection(COLLECTION).doc(leaseId);
   return firestore.runTransaction(async (transaction) => {
