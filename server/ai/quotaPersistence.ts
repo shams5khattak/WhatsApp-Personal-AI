@@ -22,8 +22,32 @@ function cloneState(state: UserAiState): UserAiState {
   return structuredClone(state);
 }
 
+const PROVIDER_IDS = ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isUserAiState(value: unknown): value is UserAiState {
+  if (!isRecord(value)) return false;
+  if (
+    !isRecord(value.preferences) ||
+    !isRecord(value.usage) ||
+    !isRecord(value.perProvider) ||
+    !isRecord(value.providerMeta) ||
+    !Array.isArray(value.diagnosticLogs) ||
+    typeof value.utcDayKey !== 'string'
+  ) return false;
+
+  return PROVIDER_IDS.every((provider) =>
+    isRecord(value.perProvider[provider]) &&
+    isRecord(value.providerMeta[provider]) &&
+    Array.isArray((value.providerMeta[provider] as Record<string, unknown>).recentErrors)
+  );
+}
+
 function readEnvelope(value: unknown, uid: string): UserAiState | null {
-  if (!value || typeof value !== 'object') return null;
+  if (!isRecord(value)) return null;
   const envelope = value as Partial<PersistedQuotaEnvelope>;
   if (envelope.ownerId !== uid) {
     throw new Error('QUOTA_OWNER_MISMATCH: Persisted AI quota state belongs to another user.');
@@ -31,7 +55,7 @@ function readEnvelope(value: unknown, uid: string): UserAiState | null {
   if (envelope.schemaVersion !== SCHEMA_VERSION) {
     throw new Error('QUOTA_SCHEMA_UNSUPPORTED: Persisted AI quota state requires migration.');
   }
-  if (!envelope.state || typeof envelope.state !== 'object') {
+  if (!isUserAiState(envelope.state)) {
     throw new Error('QUOTA_STATE_INVALID: Persisted AI quota state is malformed.');
   }
   return cloneState(envelope.state);
