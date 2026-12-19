@@ -116,7 +116,7 @@ import {
   syncDevicesIntoServerStore,
 } from './server/devicePairingService.ts';
 import {
-  consumePersistedPairingCode,
+  consumePairingCodeAndSaveOwnedDevice,
   createSecurePairingCode,
   persistPairingCode,
   saveOwnedDevice,
@@ -2700,6 +2700,7 @@ export async function createApp(
       ) {
         throw new DeviceSecurityError('deviceName is required (1-80 chars).', 400, 'INVALID_DEVICE_NAME');
       }
+      let requiresPersistedPairingCode = false;
       if (process.env.VERCEL === '1') {
         // Hydrate the complete bounded device set before applying the per-user limit.
         // This keeps cold Vercel instances from treating every registration as a first device.
@@ -2707,21 +2708,9 @@ export async function createApp(
         syncDevicesIntoServerStore(authUser.uid, persistedDevices);
         const persistedDevice = persistedDevices.find((device) => device.id === deviceId) ?? null;
         assertDeviceRegistrationCapacity(deviceId, persistedDevices);
-        if (body.platform === 'android' && !persistedDevice) {
-          if (typeof body.pairingCode !== 'string' || !body.pairingCode.trim()) {
-            throw new DeviceSecurityError('A valid single-use pairing code is required for a new Android device.', 403, 'PAIRING_CODE_REQUIRED');
-          }
-          const consumed = await consumePersistedPairingCode(authUser.uid, body.pairingCode);
-          if (!consumed.ok) {
-            const code = consumed.code ?? 'INVALID_PAIRING_CODE';
-            const message =
-              code === 'PAIRING_CODE_USED'
-                ? 'Pairing code has already been used. Generate a new code from the Web Console.'
-                : code === 'PAIRING_CODE_EXPIRED'
-                  ? 'Pairing code has expired. Generate a new code from the Web Console.'
-                  : 'Pairing code was not recognized for this account.';
-            throw new DeviceSecurityError(message, 403, code);
-          }
+        requiresPersistedPairingCode = body.platform === 'android' && !persistedDevice;
+        if (requiresPersistedPairingCode && (typeof body.pairingCode !== 'string' || !body.pairingCode.trim())) {
+          throw new DeviceSecurityError('A valid single-use pairing code is required for a new Android device.', 403, 'PAIRING_CODE_REQUIRED');
         }
       }
       const device = registerOrUpdateUserDevice(authUser.uid, {
@@ -2736,7 +2725,21 @@ export async function createApp(
         pairingCode: process.env.VERCEL === '1' ? undefined : body.pairingCode,
       });
       if (process.env.VERCEL === '1') {
-        await saveOwnedDevice(authUser.uid, device);
+        const persisted = await consumePairingCodeAndSaveOwnedDevice(
+          authUser.uid,
+          device,
+          requiresPersistedPairingCode ? String(body.pairingCode) : null,
+        );
+        if (!persisted.ok) {
+          const code = persisted.code ?? 'INVALID_PAIRING_CODE';
+          const message =
+            code === 'PAIRING_CODE_USED'
+              ? 'Pairing code has already been used. Generate a new code from the Web Console.'
+              : code === 'PAIRING_CODE_EXPIRED'
+                ? 'Pairing code has expired. Generate a new code from the Web Console.'
+                : 'Pairing code was not recognized for this account.';
+          throw new DeviceSecurityError(message, 403, code);
+        }
       }
 
       appendUserActivityLog(
