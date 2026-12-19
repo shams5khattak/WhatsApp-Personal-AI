@@ -57,3 +57,19 @@ test('device registration capacity blocks a 26th device but permits syncing an e
   assert.doesNotThrow(() => assertDeviceRegistrationCapacity('device_12', existing));
   assert.doesNotThrow(() => assertDeviceRegistrationCapacity('new_device', existing.slice(0, 24)));
 });
+
+test('serverless device registration can build a candidate without mutating memory', () => {
+  const uid = 'device-deferred-commit-test';
+  const candidate = registerOrUpdateUserDevice(uid, {
+    deviceId: 'android_deferred_01',
+    deviceName: 'Deferred Android',
+    platform: 'android',
+    notificationPermissionGranted: true,
+  }, false);
+
+  assert.equal(candidate.id, 'android_deferred_01');
+  assert.equal(getUserDevicesList(uid).some((device) => device.id === candidate.id), false);
+
+  syncDevicesIntoServerStore(uid, [candidate]);
+  assert.equal(getUserDevicesList(uid).some((device) => device.id === candidate.id), true);
+});
