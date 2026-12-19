@@ -734,18 +734,6 @@ export function applyUserAiPreferencesToState(
   }>,
   assertEligibleFn: (providerInput: unknown, modelId?: string | null) => void,
 ): AiProviderPreferences {
-    aiProvider: unknown;
-    aiModel: unknown;
-    routingMode: unknown;
-    allowProviderFallback: unknown;
-    disabledProviders: unknown;
-    providerPriorityOrder: unknown;
-    allowThirdPartyProviders: unknown;
-    freeOnlyMode: unknown;
-    monthlySpendLimitUsd: unknown;
-  }>,
-  assertEligibleFn: (providerInput: unknown, modelId?: string | null) => void,
-): AiProviderPreferences {
   const currentState = state;
   const current = currentState.preferences;
 
