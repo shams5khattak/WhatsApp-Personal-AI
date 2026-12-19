@@ -761,7 +761,6 @@ Resolve unambiguous relative dates ("kal"/"tomorrow", "aaj"/"today") to YYYY-MM-
         message: classified.message,
         code: classified.code,
         statusCode: classified.statusCode,
-        cooldownUntil: classified.cooldownUntil,
         requestedModel: selectedModel,
       });
     }
