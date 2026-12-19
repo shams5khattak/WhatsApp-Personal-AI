@@ -32,6 +32,7 @@ import {
   generateSmartReplyDraft,
   getCommunicationSuggestionById,
   hydrateCommunicationStoreFromClient,
+  replaceCommunicationStoreFromClient,
   listCommunicationEvents,
   mapUnknownSenderToContact,
   processWhatsAppEvents,
@@ -765,6 +766,36 @@ export async function createApp(
           res.status(503).json({
             error: 'Planner persistence is temporarily unavailable. Please retry.',
             code: 'PLANNER_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+
+    app.use(
+      '/api/intelligence',
+      requireVerifiedAuth,
+      async (req, res, next) => {
+        try {
+          const uid = req.authUser!.uid;
+          const [events, drafts, suggestions, mappings] = await Promise.all([
+            listOwnedDocuments(uid, 'communicationEvents', 300),
+            listOwnedDocuments(uid, 'smartReplyDrafts', 100),
+            listOwnedDocuments(uid, 'communicationSuggestions', 100),
+            listOwnedDocuments(uid, 'contactMappings', 100),
+          ]);
+          replaceCommunicationStoreFromClient({
+            uid,
+            events,
+            drafts,
+            suggestions,
+            mappings,
+          });
+          next();
+        } catch (error) {
+          console.error('Communication intelligence Firestore hydration failed:', error);
+          res.status(503).json({
+            error: 'Communication intelligence persistence is temporarily unavailable. Please retry.',
+            code: 'INTELLIGENCE_PERSISTENCE_UNAVAILABLE',
           });
         }
       },
