@@ -86,7 +86,10 @@ test('persisted provider usage and cooldowns hydrate correctly after a cold star
       current.providerMeta.groq.recentErrors = ['rate limited'];
       current.diagnosticLogs = [{
         id: 'diag_persisted', timestamp: '2026-12-19T10:00:00.000Z',
-        provider: 'groq', outcome: 'failure', message: 'rate limited',
+        taskType: 'chat', requestedProvider: 'groq', requestedModel: 'llama-3.3-70b-versatile',
+        actualProvider: 'groq', actualModel: 'llama-3.3-70b-versatile', fallbackTriggered: false,
+        fallbackReason: null, latencyMs: 0, inputTokens: 0, outputTokens: 0, success: false,
+        errorCode: 'RATE_LIMITED', errorSummary: 'rate limited',
       } as UserAiState['diagnosticLogs'][number]];
       return { state: current, result: undefined };
     },
