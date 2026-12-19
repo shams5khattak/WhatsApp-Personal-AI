@@ -28,19 +28,19 @@ export type UserDataCollection = (typeof USER_DATA_COLLECTIONS)[number];
 
 const allowedCollections = new Set<string>(USER_DATA_COLLECTIONS);
 
-function assertOwner(uid: string): void {
+export function assertValidOwnerId(uid: string): void {
   if (typeof uid !== 'string' || uid.length < 1 || uid.length > 128 || !/^[A-Za-z0-9_-]+$/.test(uid)) {
     throw new Error('INVALID_OWNER_ID: A verified Firebase UID is required.');
   }
 }
 
-function assertCollection(collection: string): asserts collection is UserDataCollection {
+export function assertAllowedUserCollection(collection: string): asserts collection is UserDataCollection {
   if (!allowedCollections.has(collection)) {
     throw new Error('UNSUPPORTED_USER_COLLECTION: Collection is not allowlisted.');
   }
 }
 
-function assertDocumentId(id: string): void {
+export function assertValidDocumentId(id: string): void {
   if (typeof id !== 'string' || id.length < 1 || id.length > 128 || !/^[A-Za-z0-9_-]+$/.test(id)) {
     throw new Error('INVALID_DOCUMENT_ID: Document ID format is invalid.');
   }
@@ -52,8 +52,8 @@ export async function listOwnedDocuments<T extends DocumentData>(
   collection: UserDataCollection,
   maxResults = 250,
 ): Promise<Array<T & { id: string }>> {
-  assertOwner(uid);
-  assertCollection(collection);
+  assertValidOwnerId(uid);
+  assertAllowedUserCollection(collection);
   const limit = Math.max(1, Math.min(500, Math.floor(maxResults) || 250));
   const snapshot = await getAdminFirestore()
     .collection(collection)
@@ -69,9 +69,9 @@ export async function getOwnedDocument<T extends DocumentData>(
   collection: UserDataCollection,
   id: string,
 ): Promise<(T & { id: string }) | null> {
-  assertOwner(uid);
-  assertCollection(collection);
-  assertDocumentId(id);
+  assertValidOwnerId(uid);
+  assertAllowedUserCollection(collection);
+  assertValidDocumentId(id);
   const snapshot = await getAdminFirestore().collection(collection).doc(id).get();
   if (!snapshot.exists || snapshot.get('ownerId') !== uid) return null;
   return { ...(snapshot.data() as T), id: snapshot.id };
@@ -84,9 +84,9 @@ export async function saveOwnedDocument(
   id: string,
   data: DocumentData,
 ): Promise<void> {
-  assertOwner(uid);
-  assertCollection(collection);
-  assertDocumentId(id);
+  assertValidOwnerId(uid);
+  assertAllowedUserCollection(collection);
+  assertValidDocumentId(id);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('INVALID_DOCUMENT_DATA: A document object is required.');
   }
@@ -105,9 +105,9 @@ export async function deleteOwnedDocument(
   collection: UserDataCollection,
   id: string,
 ): Promise<boolean> {
-  assertOwner(uid);
-  assertCollection(collection);
-  assertDocumentId(id);
+  assertValidOwnerId(uid);
+  assertAllowedUserCollection(collection);
+  assertValidDocumentId(id);
   const db = getAdminFirestore();
   const ref = db.collection(collection).doc(id);
   return db.runTransaction(async (transaction) => {
