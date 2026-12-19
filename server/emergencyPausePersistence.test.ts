@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
   getOrInitializeEmergencyPause,
+  readPersistedEmergencyPause,
   setPersistedEmergencyPause,
 } from './emergencyPausePersistence.ts';
 
@@ -84,4 +85,20 @@ test('rejects settings records owned by another account', async () => {
     setPersistedEmergencyPause('owner_a', true, fake.firestore),
     /EMERGENCY_PAUSE_OWNER_MISMATCH/,
   );
+});
+
+test('read-only emergency pause lookup does not initialize missing settings', async () => {
+  const fake = fakeFirestore();
+  const state = await readPersistedEmergencyPause('owner_a', fake.firestore);
+  assert.equal(state, null);
+  assert.equal(fake.records.has('owner_a'), false);
+});
+
+test('read-only emergency pause lookup returns the persisted owner state', async () => {
+  const fake = fakeFirestore({
+    owner_a: { ownerId: 'owner_a', emergencyPause: true, emergencyPauseUpdatedAt: '2026-12-01T00:00:00.000Z' },
+  });
+  const state = await readPersistedEmergencyPause('owner_a', fake.firestore);
+  assert.equal(state?.emergencyPause, true);
+  assert.equal(state?.emergencyPauseUpdatedAt, '2026-12-01T00:00:00.000Z');
 });
