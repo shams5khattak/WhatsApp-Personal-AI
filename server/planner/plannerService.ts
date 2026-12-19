@@ -400,7 +400,6 @@ export function updateTask(
     status: nextStatus,
     dueDate,
     dueTime,
-    scheduleCronOrTime: nextSchedule,
     timezone: patch.timezone !== undefined ? normalizeTimezone(patch.timezone) : existing.timezone,
     recurrence,
     repeatIntervalDays:
@@ -1221,6 +1220,7 @@ export function updateAutomationRule(
       patch.dedupWindowMinutes !== undefined
         ? Math.max(0, Math.min(10080, Math.floor(Number(patch.dedupWindowMinutes) || 0)))
         : existing.dedupWindowMinutes,
+    scheduleCronOrTime: nextSchedule,
     timezone: patch.timezone !== undefined ? normalizeTimezone(patch.timezone) : existing.timezone,
     updatedAt: new Date().toISOString(),
   };
