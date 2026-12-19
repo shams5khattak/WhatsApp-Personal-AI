@@ -1,7 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import type { AiProviderId } from '../../src/types/system.ts';
 import { updateUserAiQuotaState } from './quotaPersistence.ts';
-import { createDefaultAiState, estimateCloudflareNeurons, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
+import { createDefaultAiState, estimateCloudflareNeurons, nextUtcMidnightIso, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
 import { CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT, PROVIDER_DEFINITIONS } from './providerDefinitions.ts';
 
 type UsageEvent = {
@@ -88,7 +88,15 @@ export async function persistProviderUsageEvent(event: UsageEvent, firestore?: F
       state.usage.neuronsUsedToday = counter.neuronsUsedToday;
       counter.neuronsDailyLimit = CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT;
       counter.quotaLabel = headers?.quotaLabel ??
-        `${counter.neuronsUsedToday.toLocaleString()} / ${counter.neuronsDailyLimit.toLocaleString()} Neurons today (UTC)`;
+        `${counter.neuronsUsedToday.toLocaleString()} / ${CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT.toLocaleString()} Neurons today (UTC)`;
+      if (counter.neuronsUsedToday >= CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT) {
+        counter.cooldownUntil = nextUtcMidnightIso();
+        counter.cooldownReason = `Cloudflare daily free Neuron cap (${CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT.toLocaleString()}) reached.`;
+        counter.rateLimitResetAt = counter.cooldownUntil;
+        counter.verificationStatus = 'quota_exhausted';
+        counter.requestsRemaining = 0;
+        counter.rateLimitRemainingRequests = 0;
+      }
     } else if (headers?.quotaLabel) {
       counter.quotaLabel = headers.quotaLabel;
     }
