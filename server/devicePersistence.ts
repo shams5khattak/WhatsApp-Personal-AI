@@ -95,7 +95,7 @@ export async function consumePersistedPairingCode(
 ): Promise<{ ok: boolean; code?: string }> {
   assertOwner(uid);
   const normalized = normalizeCode(rawCode);
-  if (normalized.length < 6 || normalized.length > 16) return { ok: false, code: 'INVALID_PAIRING_CODE' };
+  if (normalized.length !== 8) return { ok: false, code: 'INVALID_PAIRING_CODE' };
   const ref = firestore.collection(PAIRING_COLLECTION).doc(hashCode(normalized));
   return firestore.runTransaction(async (tx) => {
     const snapshot = await tx.get(ref);
