@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   hydrateCommunicationStoreFromClient,
   listCommunicationEvents,
+  mapUnknownSenderToContact,
   replaceCommunicationStoreFromClient,
   resetCommunicationIntelligenceStoreForTests,
 } from './communicationIntelligenceService.ts';
@@ -64,5 +65,53 @@ test('communication snapshot restores owner-scoped generated summaries', () => {
   const result = listCommunicationEvents({ uid });
   assert.equal(result.summaries.length, 1);
   assert.equal(result.summaries[0]?.id, 'summary_001');
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+
+test('contact mapping returns the owner-scoped communication events it updates', () => {
+  const uid = 'communication-mapping-persistence-test-user';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  const event = {
+    id: 'event_mapping_001',
+    ownerId: uid,
+    dedupKey: 'mapping_dedup_001',
+    receivedAt: new Date().toISOString(),
+    senderName: 'Unknown Sender',
+    senderPhone: '+923001234567',
+    matchedContactId: null,
+    matchedContactName: null,
+    matchingConfidence: 0,
+    mappingConfirmed: false,
+    requiresConfirmation: true,
+  };
+  const contact = {
+    id: 'contact_001',
+    ownerId: uid,
+    displayName: 'Saved Contact',
+    contactType: 'personal' as const,
+    phoneNumber: '+923001234567',
+    approved: true,
+    memoryEnabled: true,
+    lastInteractionAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  hydrateCommunicationStoreFromClient({ uid, events: [event] });
+  const outcome = mapUnknownSenderToContact({
+    uid,
+    senderName: 'Unknown Sender',
+    senderPhone: '+923001234567',
+    contactId: contact.id,
+    contactName: contact.displayName,
+    status: 'confirmed',
+    contacts: [contact],
+  });
+
+  assert.equal(outcome.updatedEventsCount, 1);
+  assert.equal(outcome.updatedEvents.length, 1);
+  assert.equal(outcome.updatedEvents[0]?.matchedContactId, contact.id);
+  assert.equal(outcome.updatedEvents[0]?.matchedContactName, contact.displayName);
   resetCommunicationIntelligenceStoreForTests(uid);
 });
