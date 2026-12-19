@@ -794,6 +794,41 @@ export async function createApp(
     );
   }
 
+  // Restore the latest persisted preferences and provider cooldowns before an
+  // authenticated AI operation on a serverless cold start. Durable usage writes
+  // remain transaction-based in quotaEventPersistence; this read never writes a
+  // potentially stale snapshot back to Firestore.
+  if (process.env.VERCEL === '1') {
+    app.use(
+      [
+        '/api/ai/providers/:providerId/test',
+        '/api/ai/intent',
+        '/api/ai/chat',
+        '/api/ai/chat/stream',
+        '/api/voice/respond',
+        '/api/memories/extract',
+        '/api/intelligence/events/process',
+        '/api/intelligence/drafts',
+        '/api/intelligence/summaries',
+      ],
+      requireVerifiedAuth,
+      async (req, res, next) => {
+        try {
+          const uid = req.authUser!.uid;
+          const persistedState = await loadUserAiQuotaState(uid, createDefaultAiState);
+          replaceUserAiState(uid, persistedState);
+          next();
+        } catch (error) {
+          console.error('AI quota request hydration failed:', error);
+          res.status(503).json({
+            error: 'AI provider preferences and quota status are temporarily unavailable. Please retry.',
+            code: 'AI_QUOTA_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+  }
+
   // Vercel functions are stateless between invocations. Rehydrate the planner
   // snapshot from the user's Firestore documents before every planner request.
   // The browser continues to own client-side Firestore writes after API changes.
