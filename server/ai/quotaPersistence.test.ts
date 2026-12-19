@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
-import { applyUserAiPreferencesToState, createDefaultAiState, getUserAiUsage, replaceUserAiState, resetProviderStoreForTests } from './quotaService.ts';
+import { applyUserAiPreferencesToState, createDefaultAiState, getUserAiUsage, replaceUserAiState, resetProviderStoreForTests, type UserAiState } from './quotaService.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './quotaPersistence.ts';
 
 function fakeFirestore(initial?: unknown) {
