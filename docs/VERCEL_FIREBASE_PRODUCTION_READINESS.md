@@ -62,6 +62,17 @@ No deployment, billing change, or paid-service activation is performed by this g
 
 On Vercel, Emergency Pause is persisted in the server-only `userSecuritySettings/{uid}` collection. Verified protected requests and system-status reads hydrate this authoritative state before reporting status or running protected actions. A stale client preference cannot overwrite an existing server value. If the Firestore read/write fails, protected actions fail closed and pause changes are not reported as successful. This collection is accessed through Firebase Admin only; client Firestore rules remain default-deny.
 
+## Scheduled automation request-driven reconciliation
+
+The automation builder now requires a local 24-hour `HH:MM` time for `scheduled_routine` and `daily_digest` rules. The backend validates the time and determines whether the rule is due once per owner's local calendar day.
+
+- Authenticated `POST /api/automations/reconcile` processes only the verified user's due rules.
+- Each daily occurrence is protected by a Firestore transaction lease with a worker token, expiry, persisted attempt ceiling, and bounded retry time.
+- Emergency Pause is re-read from the server-only Firestore setting immediately before each scheduled action. If the state cannot be verified, execution fails closed.
+- Opening the Automation view requests reconciliation and refreshes task, reminder, and automation state.
+- This is request-driven catch-up, not a guaranteed background schedule. No Vercel cron, external scheduler, billing, or paid service has been enabled. Automations will not run at the exact configured time unless an authenticated app request triggers reconciliation.
+- Real scheduled execution, multi-device concurrency, failure recovery, action idempotency, and approval behavior still require end-to-end testing. Do not describe the feature as a reliable always-on scheduler yet.
+
 ## Reminder delivery and serverless catch-up behavior
 
 The Android Companion already provides a device-local reminder delivery path:
