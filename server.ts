@@ -666,7 +666,7 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
 };
 
 export async function createApp(
-  options: { startScheduler?: boolean } = {},
+  options: { startScheduler?: boolean; serveFrontend?: boolean } = {},
 ): Promise<express.Express> {
   const app = express();
   app.disable('x-powered-by');
@@ -3686,19 +3686,21 @@ export async function createApp(
     });
   }
 
-  if (IS_PRODUCTION) {
-    const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  if (options.serveFrontend !== false) {
+    if (IS_PRODUCTION) {
+      const distDir = path.join(__dirname, 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
   return app;
