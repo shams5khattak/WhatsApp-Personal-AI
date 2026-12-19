@@ -57,6 +57,10 @@ export async function claimAutomationOccurrence(params: {
     if (snapshot.exists && data.ownerId !== uid) throw new Error('AUTOMATION_LEASE_OWNER_MISMATCH');
     const state = data.state as AutomationLeaseState | undefined;
     const attempts = Number.isInteger(data.attempts) ? Number(data.attempts) : 0;
+    const persistedMaxAttempts = Number.isInteger(data.maxAttempts)
+      ? Math.max(1, Math.min(MAX_ATTEMPTS, Number(data.maxAttempts)))
+      : boundedMaxAttempts;
+    const effectiveMaxAttempts = Math.min(boundedMaxAttempts, persistedMaxAttempts);
     const expiry = data.leaseExpiresAt?.toMillis?.() ?? 0;
     const retryAt = data.nextAttemptAt?.toMillis?.() ?? 0;
     const result = (reason: AutomationLeaseClaim['reason'], claimed = false,
@@ -68,14 +72,14 @@ export async function claimAutomationOccurrence(params: {
     if (state === 'completed' || state === 'failed') return result('terminal');
     if (state === 'claimed' && expiry > nowMs) return result('already_claimed');
     if (retryAt > nowMs) return result('not_due');
-    if (attempts >= boundedMaxAttempts) return result('attempts_exhausted');
+    if (attempts >= effectiveMaxAttempts) return result('attempts_exhausted');
 
     const token = randomUUID();
     const expires = nowMs + boundedLeaseMs;
     const now = Timestamp.fromMillis(nowMs);
     transaction.set(ref, {
       ownerId: uid, ruleId, occurrenceKey, state: 'claimed',
-      attempts: attempts + 1, workerId, workerToken: token,
+      attempts: attempts + 1, maxAttempts: effectiveMaxAttempts, workerId, workerToken: token,
       leaseExpiresAt: Timestamp.fromMillis(expires), nextAttemptAt: null,
       updatedAt: now, createdAt: data.createdAt ?? now,
     }, { merge: true });
