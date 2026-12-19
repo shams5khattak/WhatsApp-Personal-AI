@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
-import type { DeviceSummary } from '../../src/types/system.ts';
-import { getAdminFirestore } from '../firestoreAdmin.ts';
+import type { DeviceSummary } from '../src/types/system.ts';
+import { getAdminFirestore } from './firestoreAdmin.ts';
 
 const PAIRING_COLLECTION = 'devicePairingCodes';
 const DEVICE_COLLECTION = 'devices';
