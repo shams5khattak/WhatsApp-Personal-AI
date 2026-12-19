@@ -4086,12 +4086,25 @@ export async function createApp(
         continue;
       }
 
-      if (getUserState(authUser.uid).emergencyPause) {
+      let persistedPause;
+      try {
+        persistedPause = await readPersistedEmergencyPause(authUser.uid);
+      } catch {
         await settleAutomationOccurrence({
           uid: authUser.uid,
           leaseId: claim.leaseId,
           workerToken: claim.workerToken,
-          settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 60_000, errorMessage: 'Emergency Pause became active before execution.' },
+          settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 60_000, errorMessage: 'Emergency Pause state could not be verified.' },
+        });
+        res.status(503).json({ error: 'Could not verify Emergency Pause. Scheduled execution failed closed.', code: 'EMERGENCY_PAUSE_UNAVAILABLE' });
+        return;
+      }
+      if (!persistedPause || persistedPause.emergencyPause || getUserState(authUser.uid).emergencyPause) {
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 60_000, errorMessage: 'Emergency Pause is active or could not be verified.' },
         });
         outcomes.push({ ruleId: rule.id, status: 'skipped_paused' });
         continue;
