@@ -51,6 +51,22 @@ export async function getOrInitializeEmergencyPause(
   });
 }
 
+/** Reads an existing authoritative setting without creating or changing it. */
+export async function readPersistedEmergencyPause(
+  uid: string,
+  firestore: Firestore = getAdminFirestore(),
+): Promise<EmergencyPauseState | null> {
+  const snapshot = await settingsRef(uid, firestore).get();
+  if (!snapshot.exists) return null;
+  const data = snapshot.data() ?? {};
+  if (data.ownerId !== uid) throw new Error('EMERGENCY_PAUSE_OWNER_MISMATCH');
+  return {
+    emergencyPause: data.emergencyPause === true,
+    emergencyPauseUpdatedAt:
+      typeof data.emergencyPauseUpdatedAt === 'string' ? data.emergencyPauseUpdatedAt : null,
+  };
+}
+
 /** Persists an explicit pause/resume decision before the request reports success. */
 export async function setPersistedEmergencyPause(
   uid: string,
