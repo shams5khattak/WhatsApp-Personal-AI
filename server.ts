@@ -3724,6 +3724,19 @@ export async function createApp(
       emergencyPaused: state.emergencyPause,
       permissionGranted,
     });
+    try {
+      const changedReminders = [
+        ...outcome.triggeredNow,
+        ...outcome.missedCatchups,
+        ...outcome.spawnedRecurrences,
+      ];
+      for (const reminder of changedReminders) {
+        await persistPlannerReminder(authUser.uid, reminder);
+      }
+    } catch (err) {
+      sendAiError(res, err);
+      return;
+    }
     res.json({
       ...outcome,
       reminders: listReminders(authUser.uid, { filter: 'all' }),
