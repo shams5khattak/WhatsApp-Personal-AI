@@ -22,6 +22,12 @@ function notificationFirestore() {
           operator,
           value,
           max,
+          get: async () => ({
+            docs: [...(records.get(name) ?? new Map()).entries()]
+              .filter(([, data]) => operator === '==' && data[field] === value)
+              .slice(0, max)
+              .map(([id, data]) => ({ id, data: () => data })),
+          }),
         }),
       }),
     }),
