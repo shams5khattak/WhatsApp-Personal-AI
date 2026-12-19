@@ -145,5 +145,5 @@ export async function persistProviderFailureEvent(event: FailureEvent, firestore
       counter.verificationStatus = 'unavailable';
     }
     return { state, result: undefined };
-  });
+  }, firestore);
 }
