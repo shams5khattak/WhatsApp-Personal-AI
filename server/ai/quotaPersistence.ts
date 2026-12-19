@@ -39,10 +39,12 @@ function isUserAiState(value: unknown): value is UserAiState {
     typeof value.utcDayKey !== 'string'
   ) return false;
 
+  const perProvider = value.perProvider as Record<string, unknown>;
+  const providerMeta = value.providerMeta as Record<string, unknown>;
   return PROVIDER_IDS.every((provider) =>
-    isRecord(value.perProvider[provider]) &&
-    isRecord(value.providerMeta[provider]) &&
-    Array.isArray((value.providerMeta[provider] as Record<string, unknown>).recentErrors)
+    isRecord(perProvider[provider]) &&
+    isRecord(providerMeta[provider]) &&
+    Array.isArray((providerMeta[provider] as Record<string, unknown>).recentErrors)
   );
 }
 
