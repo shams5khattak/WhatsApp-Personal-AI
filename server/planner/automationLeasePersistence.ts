@@ -6,6 +6,7 @@ import { assertValidOwnerId } from '../userFirestoreRepository.ts';
 const COLLECTION = 'automationExecutionLeases';
 const MAX_LEASE_MS = 15 * 60_000;
 const MAX_ATTEMPTS = 10;
+const MAX_RETRY_DELAY_MS = 30 * 24 * 60 * 60_000;
 
 export type AutomationLeaseState = 'claimed' | 'retryable' | 'completed' | 'failed';
 export interface AutomationLeaseClaim {
@@ -111,7 +112,7 @@ export async function settleAutomationOccurrence(params: {
       state: settlement.state,
       lastError: settlement.errorMessage ? settlement.errorMessage.slice(0, 500) : null,
       nextAttemptAt: settlement.state === 'retryable' && Number.isFinite(retryAt)
-        ? Timestamp.fromMillis(Math.max(nowMs, Number(retryAt))) : null,
+        ? Timestamp.fromMillis(Math.min(nowMs + MAX_RETRY_DELAY_MS, Math.max(nowMs, Number(retryAt)))) : null,
       leaseExpiresAt: null, workerId: null, workerToken: null,
       updatedAt: Timestamp.fromMillis(nowMs),
     }, { merge: true });
