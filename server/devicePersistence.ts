@@ -169,8 +169,8 @@ export async function consumePairingCodeAndSaveOwnedDevice(
     const pairingSnapshot = pairingRef ? await tx.get(pairingRef) : null;
     if (deviceSnapshot.exists && deviceSnapshot.data()?.ownerId !== uid) throw new Error('DEVICE_OWNER_MISMATCH');
     if (deviceSnapshot.exists && deviceSnapshot.data()?.status === 'revoked' && device.status !== 'revoked') throw new Error('DEVICE_REVOKED');
-    if (pairingRef && pairingSnapshot) {
-      if (!pairingSnapshot.exists) return { ok: false, code: 'INVALID_PAIRING_CODE' };
+    if (pairingRef) {
+      if (!pairingSnapshot?.exists) return { ok: false, code: 'INVALID_PAIRING_CODE' };
       const record = pairingSnapshot.data() as PairingRecord;
       if (record.ownerId !== uid || record.codeHash !== pairingRef.id) return { ok: false, code: 'INVALID_PAIRING_CODE' };
       if (record.used) return { ok: false, code: 'PAIRING_CODE_USED' };
