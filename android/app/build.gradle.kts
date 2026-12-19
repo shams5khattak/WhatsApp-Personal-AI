@@ -18,7 +18,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Default backend origin can be overridden cleanly on the Pairing & Setup screen.
-        buildConfigField("String", "DEFAULT_BACKEND_URL", "\"https://ais-dev-64boqlv3wgjqlmnoty5v62-235028579549.asia-southeast1.run.app\"")
+        buildConfigField("String", "DEFAULT_BACKEND_URL", "\"\"")
     }
 
     buildTypes {
