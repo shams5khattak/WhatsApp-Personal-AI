@@ -96,10 +96,15 @@ export async function saveOwnedDocument(
   if (data.ownerId !== undefined && data.ownerId !== uid) {
     throw new Error('OWNER_MISMATCH: Cannot write a document for another user.');
   }
-  await firestore
-    .collection(collection)
-    .doc(id)
-    .set({ ...data, ownerId: uid }, { merge: true });
+  const db = firestore;
+  const docRef = db.collection(collection).doc(id);
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(docRef);
+    if (snapshot.exists && snapshot.get('ownerId') !== uid) {
+      throw new Error('OWNER_MISMATCH: Cannot overwrite a document owned by another user.');
+    }
+    transaction.set(docRef, { ...data, ownerId: uid }, { merge: true });
+  });
 }
 
 /** Deletes only after a transactional owner check; a foreign document is never removed. */
