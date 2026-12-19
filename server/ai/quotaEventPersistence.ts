@@ -1,6 +1,7 @@
+import type { Firestore } from 'firebase-admin/firestore';
 import type { AiProviderId } from '../../src/types/system.ts';
 import { updateUserAiQuotaState } from './quotaPersistence.ts';
-import { createDefaultAiState, estimateCloudflareNeurons, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
+import { CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT, createDefaultAiState, estimateCloudflareNeurons, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
 
 type UsageEvent = {
   uid: string;
@@ -40,7 +41,7 @@ function isServerlessVercel(): boolean {
  * snapshot. The transaction updater is pure with respect to external systems,
  * so Firestore may safely retry it under concurrent load.
  */
-export async function persistProviderUsageEvent(event: UsageEvent): Promise<void> {
+export async function persistProviderUsageEvent(event: UsageEvent, firestore?: Firestore): Promise<void> {
   if (!isServerlessVercel()) return;
   const inputTokens = Math.max(0, Math.round(event.inputTokens));
   const outputTokens = Math.max(0, Math.round(event.outputTokens));
@@ -84,7 +85,7 @@ export async function persistProviderUsageEvent(event: UsageEvent): Promise<void
         : estimateCloudflareNeurons(event.model, inputTokens, outputTokens);
       counter.neuronsUsedToday = (counter.neuronsUsedToday ?? 0) + neurons;
       state.usage.neuronsUsedToday = counter.neuronsUsedToday;
-      counter.neuronsDailyLimit = counter.neuronsDailyLimit ?? 10_000;
+      counter.neuronsDailyLimit = CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT;
       counter.quotaLabel = headers?.quotaLabel ??
         `${counter.neuronsUsedToday.toLocaleString()} / ${counter.neuronsDailyLimit.toLocaleString()} Neurons today (UTC)`;
     } else if (headers?.quotaLabel) {
@@ -100,11 +101,11 @@ export async function persistProviderUsageEvent(event: UsageEvent): Promise<void
     state.usage.quotaLabel = counter.quotaLabel;
     state.usage.lastError = null;
     return { state, result: undefined };
-  });
+  }, firestore);
 }
 
 /** Atomically persists provider failures and quota/billing cooldown metadata. */
-export async function persistProviderFailureEvent(event: FailureEvent): Promise<void> {
+export async function persistProviderFailureEvent(event: FailureEvent, firestore?: Firestore): Promise<void> {
   if (!isServerlessVercel()) return;
   await updateUserAiQuotaState(event.uid, createDefaultAiState, (state) => {
     refreshQuotaWindowsAndCooldowns(state);
