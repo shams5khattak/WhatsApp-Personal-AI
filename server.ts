@@ -91,6 +91,7 @@ import {
 } from './server/ai/ttsService.ts';
 import {
   assertDeviceNotRevoked,
+  assertDeviceRegistrationCapacity,
   clearUserNotifications,
   computeCompanionStatus,
   DeviceSecurityError,
@@ -2521,13 +2522,7 @@ export async function createApp(
         const persistedDevices = await listOwnedDocuments(authUser.uid, 'devices', 25);
         syncDevicesIntoServerStore(authUser.uid, persistedDevices);
         const persistedDevice = persistedDevices.find((device) => device.id === deviceId) ?? null;
-        if (!persistedDevice && persistedDevices.length >= 25) {
-          throw new DeviceSecurityError(
-            'This account has reached the 25-device limit. Revoke an existing device before pairing another.',
-            409,
-            'DEVICE_LIMIT_REACHED',
-          );
-        }
+        assertDeviceRegistrationCapacity(deviceId, persistedDevices);
         if (body.platform === 'android' && !persistedDevice) {
           if (typeof body.pairingCode !== 'string' || !body.pairingCode.trim()) {
             throw new DeviceSecurityError('A valid single-use pairing code is required for a new Android device.', 403, 'PAIRING_CODE_REQUIRED');
