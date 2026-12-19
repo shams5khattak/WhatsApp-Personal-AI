@@ -2,7 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { AiProviderId } from '../../src/types/system.ts';
 import { updateUserAiQuotaState } from './quotaPersistence.ts';
 import { createDefaultAiState, estimateCloudflareNeurons, refreshQuotaWindowsAndCooldowns } from './quotaService.ts';
-import { CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT } from './providerDefinitions.ts';
+import { CLOUDFLARE_DAILY_FREE_NEURONS_LIMIT, PROVIDER_DEFINITIONS } from './providerDefinitions.ts';
 
 type UsageEvent = {
   uid: string;
@@ -121,11 +121,20 @@ export async function persistProviderFailureEvent(event: FailureEvent, firestore
     state.usage.lastError = event.message;
 
     if (event.statusCode === 429 || event.code === 'QUOTA_EXCEEDED' || event.code === 'NEURON_LIMIT_REACHED') {
-      counter.cooldownUntil = event.cooldownUntil ?? new Date(Date.now() + 60 * 60_000).toISOString();
-      counter.cooldownReason = event.message;
+      const fallbackCooldown = PROVIDER_DEFINITIONS[event.provider].resetWindowRule === 'daily_utc'
+        ? new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString()
+        : new Date(Date.now() + 60_000).toISOString();
+      counter.cooldownUntil = event.cooldownUntil ?? fallbackCooldown;
+      counter.cooldownReason = event.message.slice(0, 220);
+      counter.rateLimitResetAt = counter.cooldownUntil;
+      counter.verificationStatus = 'quota_exhausted';
+      counter.requestsRemaining = 0;
+      counter.rateLimitRemainingRequests = 0;
     } else if (event.code === 'PAID_MODEL_BLOCKED_FREE_ONLY' || event.code === 'API_KEY_INVALID') {
       counter.cooldownUntil = new Date(Date.now() + 12 * 60 * 60_000).toISOString();
-      counter.cooldownReason = event.message;
+      counter.cooldownReason = event.message.slice(0, 220);
+      counter.rateLimitResetAt = counter.cooldownUntil;
+      counter.verificationStatus = 'unavailable';
     }
     return { state, result: undefined };
   });
