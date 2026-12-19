@@ -104,6 +104,12 @@ import {
   syncDevicesIntoServerStore,
 } from './server/devicePairingService.ts';
 import {
+  consumePersistedPairingCode,
+  createSecurePairingCode,
+  persistPairingCode,
+  saveOwnedDevice,
+} from './server/devicePersistence.ts';
+import {
   CURRENT_ACTIVE_PHASE,
   PHASE_STATUS_REGISTRY,
 } from './src/data/phaseStatusRegistry.ts';
@@ -2422,7 +2428,7 @@ export async function createApp(
   });
 
   // Phase 6: Native Android Companion Pairing, Device Revocation & Notification Ingestion
-  app.post('/api/devices/pairing-code', requireVerifiedAuth, (req, res) => {
+  app.post('/api/devices/pairing-code', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2433,15 +2439,28 @@ export async function createApp(
       return;
     }
 
-    const generated = generatePairingCodeForUser(authUser.uid);
-    appendUserActivityLog(
-      authUser.uid,
-      'android',
-      'Android pairing code generated',
-      `Single-use 5-minute pairing credential issued (expires ${generated.expiresAt}).`,
-      'Web Console',
-    );
-    res.json(generated);
+    try {
+      const generated =
+        process.env.VERCEL === '1'
+          ? createSecurePairingCode(authUser.uid)
+          : generatePairingCodeForUser(authUser.uid);
+      if (process.env.VERCEL === '1') {
+        await persistPairingCode(authUser.uid, generated.pairingCode);
+      }
+      appendUserActivityLog(
+        authUser.uid,
+        'android',
+        'Android pairing code generated',
+        `Single-use 5-minute pairing credential issued (expires ${generated.expiresAt}).`,
+        'Web Console',
+      );
+      res.json(generated);
+    } catch {
+      res.status(503).json({
+        error: 'Secure pairing storage is temporarily unavailable. Please try again.',
+        code: 'DEVICE_PERSISTENCE_UNAVAILABLE',
+      });
+    }
   });
 
   app.get('/api/devices', requireVerifiedAuth, (req, res) => {
@@ -2452,7 +2471,7 @@ export async function createApp(
     });
   });
 
-  app.post('/api/devices/register', requireVerifiedAuth, (req, res) => {
+  app.post('/api/devices/register', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2466,6 +2485,27 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
+      const deviceId = typeof body.deviceId === 'string' ? body.deviceId : '';
+      if (process.env.VERCEL === '1') {
+        const persistedDevice = deviceId ? await getOwnedDocument(authUser.uid, 'devices', deviceId) : null;
+        if (persistedDevice) syncDevicesIntoServerStore(authUser.uid, [persistedDevice]);
+        if (body.platform === 'android' && !persistedDevice) {
+          if (typeof body.pairingCode !== 'string' || !body.pairingCode.trim()) {
+            throw new DeviceSecurityError('A valid single-use pairing code is required for a new Android device.', 403, 'PAIRING_CODE_REQUIRED');
+          }
+          const consumed = await consumePersistedPairingCode(authUser.uid, body.pairingCode);
+          if (!consumed.ok) {
+            const code = consumed.code ?? 'INVALID_PAIRING_CODE';
+            const message =
+              code === 'PAIRING_CODE_USED'
+                ? 'Pairing code has already been used. Generate a new code from the Web Console.'
+                : code === 'PAIRING_CODE_EXPIRED'
+                  ? 'Pairing code has expired. Generate a new code from the Web Console.'
+                  : 'Pairing code was not recognized for this account.';
+            throw new DeviceSecurityError(message, 403, code);
+          }
+        }
+      }
       const device = registerOrUpdateUserDevice(authUser.uid, {
         deviceId: body.deviceId,
         deviceName: body.deviceName,
@@ -2475,8 +2515,11 @@ export async function createApp(
         androidVersion: body.androidVersion,
         notificationPermissionGranted: body.notificationPermissionGranted,
         listenerActive: body.listenerActive,
-        pairingCode: body.pairingCode,
+        pairingCode: process.env.VERCEL === '1' ? undefined : body.pairingCode,
       });
+      if (process.env.VERCEL === '1') {
+        await saveOwnedDevice(authUser.uid, device);
+      }
 
       appendUserActivityLog(
         authUser.uid,
@@ -2499,14 +2542,25 @@ export async function createApp(
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
+      if (process.env.VERCEL === '1') {
+        res.status(503).json({ error: 'Device persistence is temporarily unavailable.', code: 'DEVICE_PERSISTENCE_UNAVAILABLE' });
+        return;
+      }
       res.status(500).json({ error: 'Device registration failed.', code: 'DEVICE_REGISTER_ERROR' });
     }
   });
 
-  app.post('/api/devices/:deviceId/revoke', requireVerifiedAuth, (req, res) => {
+  app.post('/api/devices/:deviceId/revoke', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     try {
+      if (process.env.VERCEL === '1') {
+        const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', req.params.deviceId);
+        if (persistedDevice) syncDevicesIntoServerStore(authUser.uid, [persistedDevice]);
+      }
       const revoked = revokeUserDevice(authUser.uid, req.params.deviceId);
+      if (process.env.VERCEL === '1') {
+        await saveOwnedDevice(authUser.uid, revoked);
+      }
       appendUserActivityLog(
         authUser.uid,
         'security',
@@ -2521,6 +2575,10 @@ export async function createApp(
     } catch (err) {
       if (err instanceof DeviceSecurityError) {
         res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      if (process.env.VERCEL === '1') {
+        res.status(503).json({ error: 'Device persistence is temporarily unavailable.', code: 'DEVICE_PERSISTENCE_UNAVAILABLE' });
         return;
       }
       res.status(500).json({ error: 'Failed to revoke device.', code: 'DEVICE_REVOKE_ERROR' });
