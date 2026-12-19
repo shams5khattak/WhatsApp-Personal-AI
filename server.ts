@@ -73,7 +73,7 @@ import {
   updateReminderDeliveryStatus,
   updateTask,
 } from './server/planner/plannerService.ts';
-import { getOwnedDocument, listOwnedDocuments } from './server/userFirestoreRepository.ts';
+import { deleteOwnedDocument, getOwnedDocument, listOwnedDocuments, saveOwnedDocument } from './server/userFirestoreRepository.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
@@ -85,6 +85,7 @@ import {
 } from './server/notificationPersistence.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
+import type { TaskRecord } from './src/types/system.ts';
 import {
   MAX_AUDIO_BYTES,
   normalizeSpokenHindiTranscript,
@@ -480,6 +481,26 @@ function sendAiError(res: express.Response, err: unknown): void {
     error: classified.message,
     code: classified.code,
   });
+}
+
+async function persistPlannerTask(uid: string, task: TaskRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'tasks', task.id, task as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Planner task Firestore persistence failed:', error);
+    throw new PlannerError('Task storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function deletePersistedPlannerTask(uid: string, taskId: string): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await deleteOwnedDocument(uid, 'tasks', taskId);
+  } catch (error) {
+    console.error('Planner task Firestore deletion failed:', error);
+    throw new PlannerError('Task storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
 }
 
 function assertNoForgedOwnerField(
@@ -3464,7 +3485,7 @@ export async function createApp(
     res.json({ stats: computeTaskStatistics(req.authUser!.uid) });
   });
 
-  app.post('/api/tasks', requireVerifiedAuth, (req, res) => {
+  app.post('/api/tasks', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3501,6 +3522,7 @@ export async function createApp(
       });
 
       if (!created.duplicate) {
+        await persistPlannerTask(authUser.uid, created.task);
         appendUserActivityLog(
           authUser.uid,
           'preferences',
@@ -3520,7 +3542,7 @@ export async function createApp(
     }
   });
 
-  app.patch('/api/tasks/:taskId', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/tasks/:taskId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3535,6 +3557,7 @@ export async function createApp(
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const task = updateTask(authUser.uid, req.params.taskId, body);
+      await persistPlannerTask(authUser.uid, task);
       res.json({
         task,
         stats: computeTaskStatistics(authUser.uid),
@@ -3545,7 +3568,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/tasks/:taskId/complete', requireVerifiedAuth, (req, res) => {
+  app.post('/api/tasks/:taskId/complete', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3558,6 +3581,8 @@ export async function createApp(
 
     try {
       const outcome = completeTask(authUser.uid, req.params.taskId);
+      await persistPlannerTask(authUser.uid, outcome.completedTask);
+      if (outcome.nextOccurrence) await persistPlannerTask(authUser.uid, outcome.nextOccurrence);
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -3577,7 +3602,7 @@ export async function createApp(
     }
   });
 
-  app.delete('/api/tasks/:taskId', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/tasks/:taskId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3591,6 +3616,12 @@ export async function createApp(
     const deleted = deleteTask(authUser.uid, req.params.taskId);
     if (!deleted) {
       res.status(404).json({ error: 'Task not found.', code: 'TASK_NOT_FOUND' });
+      return;
+    }
+    try {
+      await deletePersistedPlannerTask(authUser.uid, req.params.taskId);
+    } catch (err) {
+      sendAiError(res, err);
       return;
     }
     res.json({
