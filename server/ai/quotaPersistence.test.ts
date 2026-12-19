@@ -21,6 +21,7 @@ function fakeFirestore(initial?: unknown) {
       stored = value;
     },
   };
+  let transactionTail = Promise.resolve();
   const firestore = {
     collection: (name: string) => {
       assert.equal(name, 'aiQuotaStates');
@@ -29,8 +30,11 @@ function fakeFirestore(initial?: unknown) {
         return ref;
       } };
     },
-    runTransaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) =>
-      callback(transaction),
+    runTransaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => {
+      const current = transactionTail.then(() => callback(transaction));
+      transactionTail = current.then(() => undefined, () => undefined);
+      return current;
+    },
   };
   return { firestore: firestore as unknown as Firestore, read: () => stored };
 }
@@ -82,4 +86,25 @@ test('quota persistence rejects malformed user IDs before accessing Firestore', 
     loadUserAiQuotaState('bad/user/id', createDefaultAiState, fake.firestore),
     /INVALID_QUOTA_OWNER/,
   );
+});
+
+
+test('quota persistence preserves concurrent increments through serialized transactions', async () => {
+  const fake = fakeFirestore();
+  const uid = 'quota-concurrent-user';
+  await Promise.all(
+    Array.from({ length: 30 }, () =>
+      updateUserAiQuotaState(
+        uid,
+        createDefaultAiState,
+        (current) => {
+          current.usage.requestsToday += 1;
+          return { state: current, result: current.usage.requestsToday };
+        },
+        fake.firestore,
+      ),
+    ),
+  );
+  const reloaded = await loadUserAiQuotaState(uid, createDefaultAiState, fake.firestore);
+  assert.equal(reloaded.usage.requestsToday, 30);
 });
