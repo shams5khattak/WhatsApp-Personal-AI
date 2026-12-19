@@ -1031,6 +1031,17 @@ export function createAutomationRule(
   }
 
   const actionType = input.actionType as AutomationActionType;
+  const triggerType = input.triggerType as AutomationTriggerType;
+  if (
+    (triggerType === 'scheduled_routine' || triggerType === 'daily_digest') &&
+    actionType === 'prepare_whatsapp_reply_draft'
+  ) {
+    throw new PlannerError(
+      'Scheduled automations cannot prepare WhatsApp replies without a source message event.',
+      400,
+      'SCHEDULED_ACTION_REQUIRES_EVENT',
+    );
+  }
   // Critical safety rule: WhatsApp message replies MUST ALWAYS require explicit user approval
   const requiresUserApproval =
     actionType === 'prepare_whatsapp_reply_draft'
@@ -1161,6 +1172,16 @@ export function updateAutomationRule(
   const nextSchedule = patch.scheduleCronOrTime !== undefined
     ? normalizeAutomationSchedule(nextTrigger, patch.scheduleCronOrTime)
     : normalizeAutomationSchedule(nextTrigger, existing.scheduleCronOrTime);
+  if (
+    (nextTrigger === 'scheduled_routine' || nextTrigger === 'daily_digest') &&
+    nextAction === 'prepare_whatsapp_reply_draft'
+  ) {
+    throw new PlannerError(
+      'Scheduled automations cannot prepare WhatsApp replies without a source message event.',
+      400,
+      'SCHEDULED_ACTION_REQUIRES_EVENT',
+    );
+  }
 
   const updated: AutomationRuleRecord = {
     ...existing,
