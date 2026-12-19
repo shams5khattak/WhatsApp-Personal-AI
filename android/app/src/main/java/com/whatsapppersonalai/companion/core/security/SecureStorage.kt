@@ -101,7 +101,11 @@ class CompanionVault(private val vault: KeyValueVault) {
             !parsed.host.isNullOrBlank() && parsed.userInfo == null
         val isLocalEmulator = parsed.scheme.equals("http", ignoreCase = true) &&
             parsed.host == "10.0.2.2" && parsed.userInfo == null
-        return (isSecureHttps || isLocalEmulator) &&
+        val isProtectedAiStudioPreview = parsed.host.equals(
+            "ais-dev-64boqlv3wgjqlmnoty5v62-235028579549.asia-southeast1.run.app",
+            ignoreCase = true,
+        )
+        return !isProtectedAiStudioPreview && (isSecureHttps || isLocalEmulator) &&
             parsed.rawQuery == null && parsed.rawFragment == null &&
             parsed.rawPath.orEmpty().let { it.isEmpty() || it == "/" }
     }
