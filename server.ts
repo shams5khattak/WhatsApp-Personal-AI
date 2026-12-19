@@ -2464,8 +2464,20 @@ export async function createApp(
     }
   });
 
-  app.get('/api/devices', requireVerifiedAuth, (req, res) => {
+  app.get('/api/devices', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedDevices = await listOwnedDocuments(authUser.uid, 'devices', 25);
+        syncDevicesIntoServerStore(authUser.uid, persistedDevices);
+      } catch {
+        res.status(503).json({
+          error: 'Device list storage is temporarily unavailable.',
+          code: 'DEVICE_PERSISTENCE_UNAVAILABLE',
+        });
+        return;
+      }
+    }
     res.json({
       devices: getUserDevicesList(authUser.uid),
       companion: computeCompanionStatus(authUser.uid),
