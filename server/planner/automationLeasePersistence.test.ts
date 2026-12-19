@@ -76,3 +76,57 @@ test('rejects a lease record owned by another account', async () => {
   fake.records.set(claim.leaseId, { ...foreign, ownerId: 'owner_b' });
   await assert.rejects(claimAutomationOccurrence({ uid: 'owner_a', ruleId: 'rule_a', occurrenceKey: 'occ_4', workerId: 'worker_2', firestore: fake.firestore }), /AUTOMATION_LEASE_OWNER_MISMATCH/);
 });
+
+
+test('settlement rejects a stale or mismatched worker token', async () => {
+  const fake = fakeFirestore();
+  const claim = await claimAutomationOccurrence({
+    uid: 'owner_a', ruleId: 'rule_token', occurrenceKey: 'occ_token',
+    workerId: 'worker_1', nowMs: 5_000_000, firestore: fake.firestore,
+  });
+  assert.equal(await settleAutomationOccurrence({
+    uid: 'owner_a', leaseId: claim.leaseId, workerToken: 'not-the-token',
+    settlement: { state: 'completed' }, nowMs: 5_001_000, firestore: fake.firestore,
+  }), false);
+  assert.equal(await settleAutomationOccurrence({
+    uid: 'owner_a', leaseId: claim.leaseId, workerToken: claim.workerToken!,
+    settlement: { state: 'completed' }, nowMs: 5_001_000, firestore: fake.firestore,
+  }), true);
+});
+
+test('settlement rejects a lease after its expiry', async () => {
+  const fake = fakeFirestore();
+  const claim = await claimAutomationOccurrence({
+    uid: 'owner_a', ruleId: 'rule_expired', occurrenceKey: 'occ_expired',
+    workerId: 'worker_1', leaseMs: 5_000, nowMs: 6_000_000, firestore: fake.firestore,
+  });
+  assert.equal(await settleAutomationOccurrence({
+    uid: 'owner_a', leaseId: claim.leaseId, workerToken: claim.workerToken!,
+    settlement: { state: 'completed' }, nowMs: 6_006_000, firestore: fake.firestore,
+  }), false);
+});
+
+test('claim refuses further work after the configured attempt limit', async () => {
+  const fake = fakeFirestore();
+  const args = {
+    uid: 'owner_a', ruleId: 'rule_limit', occurrenceKey: 'occ_limit',
+    leaseMs: 5_000, maxAttempts: 1, firestore: fake.firestore,
+  };
+  const first = await claimAutomationOccurrence({ ...args, workerId: 'worker_1', nowMs: 7_000_000 });
+  const second = await claimAutomationOccurrence({ ...args, workerId: 'worker_2', nowMs: 7_006_000 });
+  assert.equal(first.claimed, true);
+  assert.equal(second.reason, 'attempts_exhausted');
+  assert.equal(second.attemptNumber, 1);
+});
+
+test('settlement cannot be performed by a different owner', async () => {
+  const fake = fakeFirestore();
+  const claim = await claimAutomationOccurrence({
+    uid: 'owner_a', ruleId: 'rule_owner', occurrenceKey: 'occ_owner',
+    workerId: 'worker_1', nowMs: 8_000_000, firestore: fake.firestore,
+  });
+  await assert.rejects(settleAutomationOccurrence({
+    uid: 'owner_b', leaseId: claim.leaseId, workerToken: claim.workerToken!,
+    settlement: { state: 'completed' }, nowMs: 8_001_000, firestore: fake.firestore,
+  }), /AUTOMATION_LEASE_OWNER_MISMATCH/);
+});
