@@ -918,6 +918,7 @@ export function mapUnknownSenderToContact(params: {
 }): {
   mapping: ContactMappingRecord;
   updatedEventsCount: number;
+  updatedEvents: CommunicationEventRecord[];
 } {
   const { uid, senderName, senderPhone, contactId, contactName, status, contacts } = params;
   const cleanSender = safeTrim(senderName).slice(0, 100);
