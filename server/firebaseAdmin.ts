@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
+import { applicationDefault, cert, getApp, getApps, initializeApp, type App, type ServiceAccount } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -57,9 +57,42 @@ export function getAdminApp(): App | null {
     return null;
   }
   if (!cachedAdminApp) {
-    cachedAdminApp = getApps().length
-      ? getApp()
-      : initializeApp({ projectId: meta.projectId });
+    if (getApps().length) {
+      cachedAdminApp = getApp();
+    } else {
+      const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+      if (rawServiceAccount) {
+        let serviceAccount: ServiceAccount;
+        try {
+          const parsed = JSON.parse(rawServiceAccount) as Record<string, unknown>;
+          const projectId = typeof parsed.project_id === 'string' ? parsed.project_id : '';
+          const clientEmail = typeof parsed.client_email === 'string' ? parsed.client_email : '';
+          const privateKey = typeof parsed.private_key === 'string'
+            ? parsed.private_key.replace(/\\\\n/g, '\\n')
+            : '';
+          if (!projectId || projectId !== meta.projectId || !clientEmail || !privateKey) {
+            throw new Error('Service account project_id, client_email or private_key is invalid.');
+          }
+          serviceAccount = { projectId, clientEmail, privateKey };
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : 'Invalid JSON.';
+          throw new Error(`FIREBASE_CREDENTIALS_INVALID: ${detail}`);
+        }
+        cachedAdminApp = initializeApp({
+          projectId: meta.projectId,
+          credential: cert(serviceAccount),
+        });
+      } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.K_SERVICE) {
+        cachedAdminApp = initializeApp({
+          projectId: meta.projectId,
+          credential: applicationDefault(),
+        });
+      } else {
+        // Keep local token verification working without requiring a private key.
+        // Firestore writes still require ADC or FIREBASE_SERVICE_ACCOUNT_JSON.
+        cachedAdminApp = initializeApp({ projectId: meta.projectId });
+      }
+    }
   }
   return cachedAdminApp;
 }
