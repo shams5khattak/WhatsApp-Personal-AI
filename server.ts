@@ -56,6 +56,7 @@ import {
   evaluateAutomationRulesForEvent,
   executeAutomationRule,
   hydratePlannerStoreFromClient,
+  replacePlannerStoreFromClient,
   listAutomationExecutions,
   listAutomationRules,
   listReminders,
@@ -71,6 +72,7 @@ import {
   updateReminderDeliveryStatus,
   updateTask,
 } from './server/planner/plannerService.ts';
+import { listOwnedDocuments } from './server/userFirestoreRepository.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
 import {
@@ -733,6 +735,41 @@ export async function createApp(
     }
     smallJsonParser(req, res, next);
   });
+
+  // Vercel functions are stateless between invocations. Rehydrate the planner
+  // snapshot from the user's Firestore documents before every planner request.
+  // The browser continues to own client-side Firestore writes after API changes.
+  if (process.env.VERCEL === '1') {
+    app.use(
+      ['/api/planner', '/api/tasks', '/api/reminders', '/api/automations'],
+      requireVerifiedAuth,
+      async (req, res, next) => {
+        try {
+          const uid = req.authUser!.uid;
+          const [tasks, reminders, rules, executions] = await Promise.all([
+            listOwnedDocuments(uid, 'tasks', 400),
+            listOwnedDocuments(uid, 'reminders', 300),
+            listOwnedDocuments(uid, 'automationRules', 100),
+            listOwnedDocuments(uid, 'automationExecutions', 300),
+          ]);
+          replacePlannerStoreFromClient({
+            uid,
+            tasks,
+            reminders,
+            automationRules: rules,
+            automationExecutions: executions,
+          });
+          next();
+        } catch (error) {
+          console.error('Planner Firestore hydration failed:', error);
+          res.status(503).json({
+            error: 'Planner persistence is temporarily unavailable. Please retry.',
+            code: 'PLANNER_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+  }
 
   // Public health & capability metadata (contains zero user data or secrets)
   app.get('/api/health', (_req, res) => {
