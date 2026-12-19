@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DeviceSecurityError,
+  assertDeviceRegistrationCapacity,
   registerOrUpdateUserDevice,
   syncDevicesIntoServerStore,
   getUserDevicesList,
