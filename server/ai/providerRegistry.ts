@@ -45,6 +45,8 @@ import {
   computeEligibilityStatus,
   createDefaultAiState,
   getOrCreateUserAiState,
+  applyUserAiPreferencesToState,
+  replaceUserAiState,
   getProviderCatalog,
   getRoutingDiagnostics,
   getUserAiPreferences,
@@ -60,7 +62,6 @@ import {
   recordRoutingDiagnostic,
   resetProviderStoreForTests,
   runWithProviderQuotaLock,
-  setUserAiPreferences as setPreferencesInQuotaStore,
 } from './quotaService.ts';
 
 export {
@@ -189,7 +190,7 @@ export function setUserAiPreferences(
     monthlySpendLimitUsd: unknown;
   }>,
 ): AiProviderPreferences {
-  return setPreferencesInQuotaStore(uid, patch, assertFreeOnlyEligible);
+  return applyUserAiPreferencesToState(getOrCreateUserAiState(uid), patch, assertFreeOnlyEligible);
 }
 
 export function hydrateUserAiPreferencesFromPersisted(
