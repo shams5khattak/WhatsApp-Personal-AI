@@ -77,6 +77,27 @@ jobs:
         run: |
           .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --stacktrace *>&1 | Tee-Object -FilePath android-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        
+        
+      - name: Diagnose generated Firebase resources
+        shell: pwsh
+        run: |
+          $generatedPath = "app/build/generated"
+          Write-Host "Checking generated Firebase resource files..."
+
+          if (Test-Path $generatedPath) {
+            $files = Get-ChildItem -Path $generatedPath -Recurse -File |
+              Where-Object { $_.FullName -match "google-services" }
+
+            if ($files) {
+              $files | Select-Object FullName, Length | Format-Table -AutoSize
+            } else {
+              Write-Host "No files found in google-services generated directory."
+            }
+          } else {
+            Write-Host "Generated directory not found."
+          }
+
           
       - name: Verify generated Firebase Android resources
         shell: pwsh
