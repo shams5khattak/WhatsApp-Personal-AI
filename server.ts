@@ -802,11 +802,12 @@ export async function createApp(
       async (req, res, next) => {
         try {
           const uid = req.authUser!.uid;
-          const [events, drafts, suggestions, mappings] = await Promise.all([
+          const [events, drafts, suggestions, mappings, summaries] = await Promise.all([
             listOwnedDocuments(uid, 'communicationEvents', 300),
             listOwnedDocuments(uid, 'smartReplyDrafts', 100),
             listOwnedDocuments(uid, 'communicationSuggestions', 100),
             listOwnedDocuments(uid, 'contactMappings', 100),
+            listOwnedDocuments(uid, 'communicationSummaries', 50),
           ]);
           replaceCommunicationStoreFromClient({
             uid,
@@ -814,6 +815,7 @@ export async function createApp(
             drafts,
             suggestions,
             mappings,
+            summaries,
           });
           next();
         } catch (error) {
