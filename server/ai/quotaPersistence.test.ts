@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Firestore } from 'firebase-admin/firestore';
-import { applyUserAiPreferencesToState, createDefaultAiState, type UserAiState } from './quotaService.ts';
+import { applyUserAiPreferencesToState, createDefaultAiState, getUserAiUsage, replaceUserAiState, resetProviderStoreForTests } from './quotaService.ts';
 import { loadUserAiQuotaState, updateUserAiQuotaState } from './quotaPersistence.ts';
 
 function fakeFirestore(initial?: unknown) {
@@ -66,6 +66,41 @@ test('quota persistence writes and reloads an owner-bound transactional snapshot
 
   const reloaded = await loadUserAiQuotaState(uid, createDefaultAiState, fake.firestore);
   assert.equal(reloaded.usage.requestsToday, 7);
+});
+
+test('persisted provider usage and cooldowns hydrate correctly after a cold start', async () => {
+  const fake = fakeFirestore();
+  const uid = 'quota-cold-start-user';
+  await updateUserAiQuotaState(
+    uid,
+    createDefaultAiState,
+    (current) => {
+      current.preferences.aiProvider = 'groq';
+      current.usage.provider = 'groq';
+      current.usage.requestsToday = 9;
+      current.perProvider.groq.requestsToday = 9;
+      current.perProvider.groq.estimatedInputTokens = 1200;
+      current.perProvider.groq.cooldownUntil = '2026-12-20T00:00:00.000Z';
+      current.perProvider.groq.cooldownReason = 'Provider rate limit';
+      current.providerMeta.groq.consecutiveFailures = 2;
+      current.providerMeta.groq.recentErrors = ['rate limited'];
+      current.diagnosticLogs = [{
+        id: 'diag_persisted', timestamp: '2026-12-19T10:00:00.000Z',
+        provider: 'groq', outcome: 'failure', message: 'rate limited',
+      } as UserAiState['diagnosticLogs'][number]];
+      return { state: current, result: undefined };
+    },
+    fake.firestore,
+  );
+
+  resetProviderStoreForTests(uid);
+  const restored = await loadUserAiQuotaState(uid, createDefaultAiState, fake.firestore);
+  replaceUserAiState(uid, restored);
+  const usage = getUserAiUsage(uid);
+  assert.equal(usage.provider, 'groq');
+  assert.equal(usage.requestsToday, 9);
+  assert.equal(usage.byProvider?.groq?.estimatedInputTokens, 1200);
+  assert.equal(usage.byProvider?.groq?.cooldownReason, 'Provider rate limit');
 });
 
 test('quota persistence rejects an owner mismatch instead of loading foreign state', async () => {
