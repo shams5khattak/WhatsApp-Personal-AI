@@ -503,6 +503,23 @@ async function deletePersistedPlannerTask(uid: string, taskId: string): Promise<
   }
 }
 
+async function persistCommunicationRecord(
+  uid: string,
+  collection: 'communicationEvents' | 'smartReplyDrafts' | 'communicationSuggestions' | 'contactMappings' | 'communicationSummaries',
+  record: { id: string; ownerId: string } & Record<string, unknown>,
+): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  if (record.ownerId !== uid) {
+    throw new CommunicationIntelligenceError('Cannot persist a communication record owned by another user.', 403, 'OWNER_MISMATCH');
+  }
+  try {
+    await saveOwnedDocument(uid, collection, record.id, record);
+  } catch (error) {
+    console.error('Communication intelligence Firestore persistence failed:', error);
+    throw new CommunicationIntelligenceError('Communication intelligence storage is temporarily unavailable. Please retry.', 503, 'INTELLIGENCE_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
 async function persistPlannerReminder(uid: string, reminder: ReminderRecord): Promise<void> {
   if (process.env.VERCEL !== '1') return;
   try {
@@ -3044,6 +3061,7 @@ export async function createApp(
 
       const contactMap = new Map((memoryScope?.contacts ?? []).map((c) => [c.id, c]));
       const automationExecutions = [] as ReturnType<typeof evaluateAutomationRulesForEvent>;
+      const automationDrafts: Array<{ id: string; ownerId: string } & Record<string, unknown>> = [];
       for (const ev of outcome.processed) {
         const matchedContact = ev.matchedContactId ? contactMap.get(ev.matchedContactId) : undefined;
         const evalExecs = evaluateAutomationRulesForEvent({
@@ -3051,14 +3069,26 @@ export async function createApp(
           event: ev,
           emergencyPaused: state.emergencyPause,
           contactType: matchedContact?.contactType ?? null,
-          onPrepareReplyDraft: ({ event: evItem, draftText }) =>
-            createApprovalDraftFromAutomation({
-              uid: authUser.uid,
-              event: evItem,
-              draftText,
-            })?.id ?? null,
+          onPrepareReplyDraft: ({ event: evItem, draftText }) => {
+            const draft = createApprovalDraftFromAutomation({ uid: authUser.uid, event: evItem, draftText });
+            if (draft) automationDrafts.push(draft as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+            return draft?.id ?? null;
+          },
         });
         automationExecutions.push(...evalExecs);
+      }
+
+      for (const event of outcome.processed) {
+        await persistCommunicationRecord(authUser.uid, 'communicationEvents', event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      }
+      for (const suggestion of outcome.suggestionsCreated) {
+        await persistCommunicationRecord(authUser.uid, 'communicationSuggestions', suggestion as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      }
+      for (const draft of automationDrafts) {
+        await persistCommunicationRecord(authUser.uid, 'smartReplyDrafts', draft);
+      }
+      for (const execution of automationExecutions) {
+        await persistAutomationExecution(authUser.uid, execution as unknown as AutomationExecutionRecord);
       }
 
       if (outcome.processed.length > 0) {
@@ -3081,7 +3111,7 @@ export async function createApp(
     }
   });
 
-  app.patch('/api/intelligence/events/:eventId/status', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/intelligence/events/:eventId/status', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3122,6 +3152,7 @@ export async function createApp(
         responseStatus,
         priority,
       });
+      await persistCommunicationRecord(authUser.uid, 'communicationEvents', event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       res.json({ event, metrics: computeCommunicationDashboard(authUser.uid) });
     } catch (err) {
       if (err instanceof CommunicationIntelligenceError) {
@@ -3132,7 +3163,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/intelligence/contacts/map', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/contacts/map', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3158,6 +3189,7 @@ export async function createApp(
         contacts: memoryScope?.contacts ?? [],
       });
 
+      await persistCommunicationRecord(authUser.uid, 'contactMappings', outcome.mapping as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -3233,6 +3265,7 @@ export async function createApp(
         quotaTracker: createUserQuotaTracker(authUser.uid),
       });
 
+      await persistCommunicationRecord(authUser.uid, 'smartReplyDrafts', draft as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3246,7 +3279,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/intelligence/drafts/:draftId/action', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/drafts/:draftId/action', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3279,6 +3312,8 @@ export async function createApp(
         action,
         editedText: typeof body.editedText === 'string' ? body.editedText : undefined,
       });
+      await persistCommunicationRecord(authUser.uid, 'smartReplyDrafts', result.draft as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      if (result.event) await persistCommunicationRecord(authUser.uid, 'communicationEvents', result.event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
 
       appendUserActivityLog(
         authUser.uid,
@@ -3300,7 +3335,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/intelligence/suggestions/:suggestionId/decision', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/suggestions/:suggestionId/decision', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3324,6 +3359,7 @@ export async function createApp(
         suggestionId: req.params.suggestionId,
         decision,
       });
+      await persistCommunicationRecord(authUser.uid, 'communicationSuggestions', suggestion as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3379,6 +3415,7 @@ export async function createApp(
         quotaTracker: createUserQuotaTracker(authUser.uid),
       });
 
+      await persistCommunicationRecord(authUser.uid, 'communicationSummaries', summary as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'ai',
