@@ -56,9 +56,14 @@ function fakeFirestore(initial: Record<string, Record<string, unknown>> = {}) {
     runTransaction: async <T>(callback: (transaction: {
       get: (ref: { id: string; get: () => Promise<ReturnType<typeof makeSnapshot>> }) => Promise<ReturnType<typeof makeSnapshot>>;
       delete: (ref: { id: string; get: () => Promise<ReturnType<typeof makeSnapshot>> }) => void;
+      set: (ref: { id: string; get: () => Promise<ReturnType<typeof makeSnapshot>> }, value: Record<string, unknown>, options?: { merge?: boolean }) => void;
     }) => Promise<T>) => callback({
       get: (ref) => ref.get(),
       delete: (ref) => { records.delete(ref.id); },
+      set: (ref, value, options) => {
+        const previous = records.get(ref.id) ?? {};
+        records.set(ref.id, options?.merge ? { ...previous, ...value } : value);
+      },
     }),
   };
   return { firestore: firestore as unknown as Firestore, records };
@@ -82,6 +87,19 @@ test('Firestore repository stamps ownerId and saves planner records through the 
     }, fake.firestore),
     /OWNER_MISMATCH/,
   );
+});
+
+test('Firestore repository refuses to overwrite an existing foreign-owned document', async () => {
+  const fake = fakeFirestore({ task_foreign: { id: 'task_foreign', ownerId: 'owner_b', title: 'Protected' } });
+  await assert.rejects(
+    saveOwnedDocument('owner_a', 'tasks', 'task_foreign', {
+      id: 'task_foreign',
+      title: 'Attempted overwrite',
+    }, fake.firestore),
+    /OWNER_MISMATCH/,
+  );
+  assert.equal(fake.records.get('task_foreign')?.title, 'Protected');
+  assert.equal(fake.records.get('task_foreign')?.ownerId, 'owner_b');
 });
 
 test('Firestore repository deletes only records owned by the verified user', async () => {
