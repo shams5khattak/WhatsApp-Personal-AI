@@ -97,6 +97,7 @@ import {
   generatePairingCodeForUser,
   getUserDevicesList,
   ingestWhatsAppNotifications,
+  isValidDeviceId,
   listUserNotifications,
   recordNotificationActionResult,
   registerOrUpdateUserDevice,
@@ -2486,8 +2487,24 @@ export async function createApp(
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const deviceId = typeof body.deviceId === 'string' ? body.deviceId : '';
+      if (process.env.VERCEL === '1' && !isValidDeviceId(deviceId)) {
+        throw new DeviceSecurityError('Invalid deviceId.', 400, 'INVALID_DEVICE_ID');
+      }
+      if (
+        process.env.VERCEL === '1' &&
+        body.platform !== 'android' &&
+        body.platform !== 'web'
+      ) {
+        throw new DeviceSecurityError('platform must be "android" or "web".', 400, 'INVALID_PLATFORM');
+      }
+      if (
+        process.env.VERCEL === '1' &&
+        (typeof body.deviceName !== 'string' || !body.deviceName.trim())
+      ) {
+        throw new DeviceSecurityError('deviceName is required (1-80 chars).', 400, 'INVALID_DEVICE_NAME');
+      }
       if (process.env.VERCEL === '1') {
-        const persistedDevice = deviceId ? await getOwnedDocument(authUser.uid, 'devices', deviceId) : null;
+        const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', deviceId);
         if (persistedDevice) syncDevicesIntoServerStore(authUser.uid, [persistedDevice]);
         if (body.platform === 'android' && !persistedDevice) {
           if (typeof body.pairingCode !== 'string' || !body.pairingCode.trim()) {
