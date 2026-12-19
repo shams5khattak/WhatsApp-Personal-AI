@@ -58,20 +58,25 @@ The application can verify Firebase ID tokens without a service-account private 
 No deployment, billing change, or paid-service activation is performed by this guide.
 
 
-## Reminder scheduler behavior and release blocker
+## Reminder delivery and serverless catch-up behavior
 
-The current reminder reconciliation is request-driven in the serverless deployment:
-- The authenticated planner dashboard and `POST /api/reminders/reconcile` reconcile reminders after the user's planner data has been hydrated from Firestore.
-- This provides catch-up when the user opens the planner or the client explicitly requests reconciliation; it is not a guaranteed background delivery service.
-- The in-process interval scheduler only sees UIDs loaded into that Node process's memory. It is disabled for Vercel and must not be treated as a durable scheduler.
-- A scheduler callback is not currently wired to a durable notification-delivery provider. A reminder changing to `triggered` is not proof that a push notification or WhatsApp message was delivered.
+The Android Companion already provides a device-local reminder delivery path:
+- When the Companion syncs the planner, it registers upcoming reminders with Android `AlarmManager` using `setAndAllowWhileIdle`.
+- The local alarm receiver checks the cached Emergency Pause and device-revocation state, then displays a reminder notification only when Android notification permission is available.
+- Because alarms are local, they can fire while the phone is offline after they have been registered. This is not cloud push delivery and does not send WhatsApp messages.
+- Android clears scheduled alarms on device reboot. The current manifest does not yet register a boot-time alarm restoration receiver; reopening/syncing the Companion is currently needed to register future alarms again.
 
-Do not enable a Vercel cron endpoint that merely scans process memory or trusts a caller-supplied UID. A production scheduler must:
-1. Enumerate due work from a trusted, indexed Firestore query (or a durable per-user schedule index), not an in-memory UID list.
-2. Acquire a Firestore transaction-based lease/claim for each reminder occurrence so overlapping cron invocations cannot dispatch it twice.
-3. Re-check owner, current reminder status, occurrence key, notification permission, and Emergency Pause before claiming or dispatching.
-4. Persist the claim, attempt, provider response, and final delivery status; make retries idempotent and bounded.
-5. Define a real delivery channel and honest failure behavior. Do not silently send WhatsApp messages; user approval and Android RemoteInput restrictions remain in force.
-6. Include tests for concurrent claims, expired leases, retries, recurrence, permission denial, Emergency Pause, and cross-owner isolation.
+Vercel reminder reconciliation remains request-driven:
+- The authenticated planner dashboard and `POST /api/reminders/reconcile` reconcile reminders after planner data is hydrated from Firestore.
+- This provides missed-reminder catch-up when the app opens or requests reconciliation; it is not a guaranteed server-side background scheduler.
+- The in-process interval scheduler only sees UIDs loaded into that Node process's memory. It is disabled for Vercel and must not be treated as durable.
+- A server-side status transition to `triggered` is not proof that an Android notification or WhatsApp message was delivered. The Android Companion reports local notification outcomes when it can reach the backend.
 
-Until those requirements are implemented and verified against a deployed Firebase/Vercel environment, scheduled reminders and automations remain a release blocker. No cron provider, billing, or external paid service has been enabled.
+Release gates:
+1. Add and test Android boot-time restoration of alarms from a trusted, owner-scoped source, while honoring Emergency Pause, device revocation, and notification permission.
+2. Test recurrence, snooze, reschedule, permission denial, reboot, offline delivery, and post-reboot catch-up on a real Android device.
+3. Keep any future cloud scheduler based on indexed Firestore due-work enumeration and transaction-based occurrence leases; never scan process memory or trust a caller-supplied UID.
+4. Persist attempts and provider outcomes with idempotent bounded retries if a cloud delivery provider is later introduced.
+5. Keep scheduled automation execution separately gated until its own durable due-work, lease, retry, approval, and delivery pipeline is implemented.
+
+No cron provider, billing, or external paid service has been enabled.
