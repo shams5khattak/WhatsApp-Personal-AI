@@ -1756,6 +1756,15 @@ export async function runAssistantChatStream(params: {
     const classified = classifyGeminiError(err);
     if (uid) {
       recordProviderFailure(uid, 'gemini', classified, selectedModel);
+      await persistProviderFailureEvent({
+        uid,
+        provider: 'gemini',
+        message: classified.message,
+        code: classified.code,
+        statusCode: classified.statusCode,
+        cooldownUntil: classified.cooldownUntil,
+        requestedModel: selectedModel,
+      });
     }
     const canCrossFallback =
       !accumulatedText &&
