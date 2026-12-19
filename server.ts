@@ -2708,6 +2708,10 @@ export async function createApp(
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
+      if (process.env.VERCEL === '1') {
+        res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+        return;
+      }
       res.status(500).json({ error: 'Notification ingestion failed.', code: 'INGEST_ERROR' });
     }
   });
@@ -2731,6 +2735,7 @@ export async function createApp(
       const cleared = process.env.VERCEL === '1'
         ? await clearPersistedNotificationEvents(authUser.uid)
         : clearUserNotifications(authUser.uid);
+      if (process.env.VERCEL === '1') clearUserNotifications(authUser.uid);
       appendUserActivityLog(
         authUser.uid,
         'android',
