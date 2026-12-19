@@ -51,7 +51,7 @@ export function readFirebaseProjectMeta(): FirebaseProjectMeta {
 
 let cachedAdminApp: App | null = null;
 
-function getAdminApp(): App | null {
+export function getAdminApp(): App | null {
   const meta = readFirebaseProjectMeta();
   if (!meta.configured || !meta.projectId) {
     return null;
