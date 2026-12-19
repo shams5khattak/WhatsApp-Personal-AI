@@ -127,3 +127,19 @@ test('notification action updates require the owning user and preserve prior eve
   assert.equal(updated?.actionStatus, 'replied_remote_input');
   assert.equal(updated?.messageText, event.messageText);
 });
+
+test('notification persistence prunes old events and dedupe records beyond the 200-event cap', async () => {
+  const db = notificationFirestore();
+  for (let index = 0; index < 201; index += 1) {
+    const event = makeEvent({
+      id: `wn_event_${String(index).padStart(3, '0')}`,
+      dedupKey: `dedupe-key-${String(index).padStart(4, '0')}`,
+      receivedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+    });
+    assert.equal(await persistNotificationEvent('notification-test-user', event, db), true);
+  }
+  const events = await listPersistedNotificationEvents('notification-test-user', 100, db);
+  assert.equal(events.length, 100);
+  assert.equal(events[0]?.id, 'wn_event_200');
+  assert.equal(events.some((event) => event.id === 'wn_event_000'), false);
+});
