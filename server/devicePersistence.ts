@@ -149,3 +149,38 @@ export async function isPersistedDeviceRevoked(
   if (data?.ownerId !== uid) return false;
   return data?.status === 'revoked';
 }
+
+
+/** Atomically consumes a pairing code and persists its device registration. */
+export async function consumePairingCodeAndSaveOwnedDevice(
+  uid: string,
+  device: DeviceSummary,
+  rawCode: string | null,
+  firestore: Firestore = getAdminFirestore(),
+): Promise<{ ok: boolean; code?: string }> {
+  assertOwner(uid);
+  if (!device.id || device.id.length > 128 || device.id.includes('/')) throw new Error('INVALID_DEVICE_ID');
+  const deviceRef = firestore.collection(DEVICE_COLLECTION).doc(device.id);
+  const normalized = rawCode === null ? '' : normalizeCode(rawCode);
+  if (rawCode !== null && normalized.length !== 8) return { ok: false, code: 'INVALID_PAIRING_CODE' };
+  const pairingRef = rawCode === null ? null : firestore.collection(PAIRING_COLLECTION).doc(hashCode(normalized));
+  return firestore.runTransaction(async (tx) => {
+    const deviceSnapshot = await tx.get(deviceRef);
+    const pairingSnapshot = pairingRef ? await tx.get(pairingRef) : null;
+    if (deviceSnapshot.exists && deviceSnapshot.data()?.ownerId !== uid) throw new Error('DEVICE_OWNER_MISMATCH');
+    if (deviceSnapshot.exists && deviceSnapshot.data()?.status === 'revoked' && device.status !== 'revoked') throw new Error('DEVICE_REVOKED');
+    if (pairingRef && pairingSnapshot) {
+      if (!pairingSnapshot.exists) return { ok: false, code: 'INVALID_PAIRING_CODE' };
+      const record = pairingSnapshot.data() as PairingRecord;
+      if (record.ownerId !== uid || record.codeHash !== pairingRef.id) return { ok: false, code: 'INVALID_PAIRING_CODE' };
+      if (record.used) return { ok: false, code: 'PAIRING_CODE_USED' };
+      if (!record.expiresAt || record.expiresAt.toMillis() <= Date.now()) {
+        tx.delete(pairingRef);
+        return { ok: false, code: 'PAIRING_CODE_EXPIRED' };
+      }
+      tx.update(pairingRef, { used: true, usedAt: FieldValue.serverTimestamp() });
+    }
+    tx.set(deviceRef, { ...device, ownerId: uid, updatedAt: FieldValue.serverTimestamp() });
+    return { ok: true };
+  });
+}
