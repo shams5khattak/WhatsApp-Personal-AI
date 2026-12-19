@@ -20,6 +20,7 @@ import {
   sanitizeGeminiConfigForModel,
 } from './geminiClient.ts';
 import { detectUnsupportedLanguageOrScript, UNSUPPORTED_LANGUAGE_REPLY } from './languagePolicy.ts';
+import { persistProviderFailureEvent, persistProviderUsageEvent } from './quotaEventPersistence.ts';
 import {
   callOpenAiCompatibleProvider,
   classifyOpenAiCompatibleHttpError,
@@ -456,16 +457,18 @@ export async function runUnifiedCompletion(params: {
 
     await runWithProviderQuotaLock(uid, async () => {
       if (uid) {
-        recordProviderUsage({
+        const usageEvent = {
           uid,
-          provider: 'gemini',
+          provider: 'gemini' as const,
           model: modelUsed,
           requestedModel,
           inputTokens,
           outputTokens,
           latencyMs,
           fallbackTriggered: fbTriggered,
-        });
+        };
+        recordProviderUsage(usageEvent);
+        await persistProviderUsageEvent(usageEvent);
         recordRoutingDiagnostic(uid, {
           taskType,
           requestedProvider: selectedProvider,
@@ -626,7 +629,7 @@ export async function runUnifiedCompletion(params: {
 
         await runWithProviderQuotaLock(uid, async () => {
           if (uid) {
-            recordProviderUsage({
+            const usageEvent = {
               uid,
               provider: candidateProvider,
               model: candidateModel,
@@ -636,7 +639,9 @@ export async function runUnifiedCompletion(params: {
               latencyMs,
               fallbackTriggered: isCrossFallback,
               headerMeta,
-            });
+            };
+            recordProviderUsage(usageEvent);
+            await persistProviderUsageEvent(usageEvent);
             recordRoutingDiagnostic(uid, {
               taskType,
               requestedProvider: selectedProvider,
@@ -696,6 +701,15 @@ export async function runUnifiedCompletion(params: {
         await runWithProviderQuotaLock(uid, async () => {
           if (uid) {
             recordProviderFailure(uid, candidateProvider, providerErr, candidateModel);
+            await persistProviderFailureEvent({
+              uid,
+              provider: candidateProvider,
+              message: providerErr.message,
+              code: providerErr.code,
+              statusCode: providerErr.statusCode,
+              cooldownUntil: providerErr.cooldownUntil,
+              requestedModel: candidateModel,
+            });
             recordRoutingDiagnostic(uid, {
               taskType,
               requestedProvider: selectedProvider,
@@ -838,7 +852,7 @@ export async function runUnifiedStreamingCompletion(params: {
 
     await runWithProviderQuotaLock(uid, async () => {
       if (uid) {
-        recordProviderUsage({
+        const usageEvent = {
           uid,
           provider: selectedProvider,
           model: selectedModel,
@@ -848,7 +862,9 @@ export async function runUnifiedStreamingCompletion(params: {
           latencyMs,
           fallbackTriggered: false,
           headerMeta,
-        });
+        };
+        recordProviderUsage(usageEvent);
+        await persistProviderUsageEvent(usageEvent);
         recordRoutingDiagnostic(uid, {
           taskType: params.taskType ?? 'general_conversation',
           requestedProvider: selectedProvider,
@@ -892,6 +908,15 @@ export async function runUnifiedStreamingCompletion(params: {
     await runWithProviderQuotaLock(uid, async () => {
       if (uid) {
         recordProviderFailure(uid, selectedProvider, providerErr, selectedModel);
+        await persistProviderFailureEvent({
+          uid,
+          provider: selectedProvider,
+          message: providerErr.message,
+          code: providerErr.code,
+          statusCode: providerErr.statusCode,
+          cooldownUntil: providerErr.cooldownUntil,
+          requestedModel: selectedModel,
+        });
       }
     });
 
@@ -1030,6 +1055,15 @@ export async function discoverAndVerifyProvider(params: {
 
     await runWithProviderQuotaLock(params.uid, async () => {
       recordProviderFailure(params.uid, providerId, providerErr, def.defaultModel);
+      await persistProviderFailureEvent({
+        uid: params.uid,
+        provider: providerId,
+        message: providerErr.message,
+        code: providerErr.code,
+        statusCode: providerErr.statusCode,
+        cooldownUntil: providerErr.cooldownUntil,
+        requestedModel: def.defaultModel,
+      });
       if (providerErr.code === 'PAID_MODEL_BLOCKED_FREE_ONLY' || providerErr.code === 'API_KEY_INVALID') {
         counter.verificationStatus = 'unavailable';
       }
