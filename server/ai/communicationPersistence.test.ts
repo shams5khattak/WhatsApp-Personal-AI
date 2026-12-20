@@ -4,6 +4,7 @@ import {
   hydrateCommunicationStoreFromClient,
   listCommunicationEvents,
   mapUnknownSenderToContact,
+  matchSenderToContact,
   replaceCommunicationStoreFromClient,
   resetCommunicationIntelligenceStoreForTests,
 } from './communicationIntelligenceService.ts';
@@ -114,4 +115,45 @@ test('contact mapping returns the owner-scoped communication events it updates',
   assert.equal(outcome.updatedEvents[0]?.matchedContactId, contact.id);
   assert.equal(outcome.updatedEvents[0]?.matchedContactName, contact.displayName);
   resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+test('unapproved contacts cannot be matched, even through a saved sender mapping', () => {
+  const uid = 'communication-unapproved-contact-test';
+  const now = new Date().toISOString();
+  const contact = {
+    id: 'pending_contact_001',
+    ownerId: uid,
+    displayName: 'Pending Contact',
+    contactType: 'personal' as const,
+    phoneNumber: '+1 (202) 555-0198',
+    approved: false,
+    memoryEnabled: true,
+    lastInteractionAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const senderKey = 'ph_2025550198';
+  const savedMapping = {
+    id: 'mapping_pending_001',
+    ownerId: uid,
+    senderKey,
+    senderName: 'Unknown Sender',
+    phoneNumber: contact.phoneNumber,
+    contactId: contact.id,
+    status: 'confirmed' as const,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const result = matchSenderToContact({
+    uid,
+    senderName: 'Unknown Sender',
+    senderPhone: contact.phoneNumber,
+    contacts: [contact],
+    mappings: new Map([[senderKey, savedMapping]]),
+  });
+
+  assert.equal(result.matchedContactId, null);
+  assert.equal(result.mappingConfirmed, false);
+  assert.equal(result.matchingConfidence, 0);
 });
