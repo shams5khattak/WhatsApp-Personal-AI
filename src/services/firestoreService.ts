@@ -1165,6 +1165,22 @@ export async function updateContactDoc(
   }
 }
 
+export async function setContactApprovalDoc(
+  _uid: string,
+  contactId: string,
+  approved: boolean,
+): Promise<void> {
+  const path = `contacts/${contactId}`;
+  try {
+    await updateDoc(doc(db, 'contacts', contactId), {
+      approved: Boolean(approved),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function toggleContactMemoryDoc(
   _uid: string,
   contactId: string,
