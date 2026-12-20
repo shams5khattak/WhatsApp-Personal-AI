@@ -1558,6 +1558,8 @@ export async function saveCommunicationEventDoc(
   uid: string,
   event: CommunicationEventRecord,
 ): Promise<void> {
+  // A confirmed response is written only by the trusted backend after RemoteInput dispatch.
+  if (event.responseStatus === 'responded') return;
   const safeId = sanitizeSafeId(event.id);
   const path = `communicationEvents/${safeId}`;
   const ref = doc(db, 'communicationEvents', safeId);
@@ -1681,6 +1683,10 @@ export async function saveSmartReplyDraftDoc(
   uid: string,
   draft: SmartReplyDraftRecord,
 ): Promise<void> {
+  // Protected lifecycle states are persisted by the authenticated Admin API only.
+  if (['approved', 'sent_remote_input', 'opened_intent', 'rejected'].includes(draft.status)) {
+    return;
+  }
   const safeId = sanitizeSafeId(draft.id);
   const path = `smartReplyDrafts/${safeId}`;
   const ref = doc(db, 'smartReplyDrafts', safeId);
