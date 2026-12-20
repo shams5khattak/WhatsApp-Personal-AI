@@ -1080,7 +1080,7 @@ export async function loadUserContacts(uid: string): Promise<ContactRecord[]> {
         displayName: String(data.displayName || 'Contact'),
         contactType: sanitizeContactType(data.contactType),
         phoneNumber: typeof data.phoneNumber === 'string' ? data.phoneNumber : null,
-        approved: typeof data.approved === 'boolean' ? data.approved : true,
+        approved: typeof data.approved === 'boolean' ? data.approved : false,
         memoryEnabled: typeof data.memoryEnabled === 'boolean' ? data.memoryEnabled : true,
         lastInteractionAt:
           typeof data.lastInteractionAt === 'string' ? data.lastInteractionAt : null,
