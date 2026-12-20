@@ -1264,11 +1264,37 @@ export function applySmartReplyAction(params: {
     );
   }
 
-  if (existing.status === 'sent_remote_input' || existing.status === 'rejected') {
+  if (
+    existing.status === 'sent_remote_input' ||
+    existing.status === 'opened_intent' ||
+    existing.status === 'rejected'
+  ) {
     throw new CommunicationIntelligenceError(
       `Draft is already in terminal state "${existing.status}" and cannot be modified.`,
       409,
       'DRAFT_TERMINAL_STATE',
+    );
+  }
+
+  if (
+    (action === 'sent_remote_input' || action === 'opened_intent') &&
+    existing.status !== 'approved'
+  ) {
+    throw new CommunicationIntelligenceError(
+      'The reply must be explicitly approved before dispatch or opening WhatsApp.',
+      409,
+      'DRAFT_APPROVAL_REQUIRED',
+    );
+  }
+
+  if (
+    existing.status === 'approved' &&
+    (action === 'edit' || action === 'save' || action === 'waiting_approval')
+  ) {
+    throw new CommunicationIntelligenceError(
+      'An approved reply cannot be edited or returned to the approval queue. Reject it and create a new draft instead.',
+      409,
+      'DRAFT_ALREADY_APPROVED',
     );
   }
 
