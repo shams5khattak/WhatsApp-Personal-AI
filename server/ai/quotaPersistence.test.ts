@@ -80,7 +80,7 @@ test('persisted provider usage and cooldowns hydrate correctly after a cold star
       current.usage.requestsToday = 9;
       current.perProvider.groq.requestsToday = 9;
       current.perProvider.groq.estimatedInputTokens = 1200;
-      current.perProvider.groq.cooldownUntil = '2026-12-20T00:00:00.000Z';
+      current.perProvider.groq.cooldownUntil = '2099-12-20T00:00:00.000Z';
       current.perProvider.groq.cooldownReason = 'Provider rate limit';
       current.providerMeta.groq.consecutiveFailures = 2;
       current.providerMeta.groq.recentErrors = ['rate limited'];
