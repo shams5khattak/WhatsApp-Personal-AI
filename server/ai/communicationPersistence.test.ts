@@ -9,6 +9,7 @@ import {
   matchSenderToContact,
   replaceCommunicationStoreFromClient,
   resetCommunicationIntelligenceStoreForTests,
+  updateCommunicationEventStatus,
 } from './communicationIntelligenceService.ts';
 
 test('replacing a communication snapshot removes stale events', () => {
@@ -35,6 +36,34 @@ test('replacing a communication snapshot removes stale events', () => {
 
   const result = listCommunicationEvents({ uid });
   assert.equal(result.events.length, 0);
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+test('manual event updates cannot forge a confirmed response', () => {
+  const uid = 'communication-manual-response-status-test';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  const event = {
+    id: 'event_manual_response_001',
+    ownerId: uid,
+    dedupKey: 'manual_response_dedup_001',
+    receivedAt: new Date().toISOString(),
+    responseStatus: 'needs_response',
+  };
+
+  hydrateCommunicationStoreFromClient({ uid, events: [event] });
+
+  assert.throws(
+    () => updateCommunicationEventStatus({
+      uid,
+      eventId: event.id,
+      responseStatus: 'responded',
+    }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'RESPONDED_REQUIRES_APPROVED_REPLY_DISPATCH' &&
+      (error as Error & { statusCode?: number }).statusCode === 409,
+  );
+  assert.equal(listCommunicationEvents({ uid }).events[0]?.responseStatus, 'needs_response');
   resetCommunicationIntelligenceStoreForTests(uid);
 });
 
