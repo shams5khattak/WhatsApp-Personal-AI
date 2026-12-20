@@ -1335,7 +1335,7 @@ export function applySmartReplyAction(params: {
   if (evIdx !== -1) {
     const ev = store.events[evIdx];
     const nextRespStatus: CommunicationResponseStatus =
-      nextStatus === 'sent_remote_input' || nextStatus === 'opened_intent' || nextStatus === 'approved'
+      nextStatus === 'sent_remote_input'
         ? 'responded'
         : nextStatus === 'waiting_approval'
           ? 'waiting_approval'
