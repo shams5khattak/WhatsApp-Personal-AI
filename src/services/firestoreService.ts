@@ -1619,11 +1619,9 @@ export async function saveCommunicationEventDoc(
         packageName: sanitizePackageName(event.packageName),
         callType: 'missed' as const,
         status:
-          event.responseStatus === 'responded'
-            ? ('responded' as const)
-            : event.responseStatus === 'dismissed'
-              ? ('dismissed' as const)
-              : ('missed' as const),
+          event.responseStatus === 'dismissed'
+            ? ('dismissed' as const)
+            : ('missed' as const),
         priority: sanitizeCommPriority(event.priority),
         receivedAt: event.receivedAt.slice(0, 40),
         updatedAt: serverTimestamp(),
