@@ -4126,6 +4126,26 @@ export async function createApp(
           sourceEntityId: `scheduled:${localDate}`,
           nowMs,
         });
+
+        // Persist entities created by scheduled actions before settling the lease.
+        // The stable action dedup key prevents a retry from creating duplicates
+        // if a later execution-history write fails.
+        if (execution.createdEntityId && rule.actionType === 'create_followup_task') {
+          const createdTask = listTasks(authUser.uid, { status: 'all' })
+            .find((task) => task.id === execution.createdEntityId);
+          if (!createdTask) {
+            throw new PlannerError('Scheduled task could not be loaded for persistence.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+          }
+          await persistPlannerTask(authUser.uid, createdTask);
+        } else if (execution.createdEntityId && rule.actionType === 'create_smart_reminder') {
+          const createdReminder = listReminders(authUser.uid, { filter: 'all' })
+            .find((reminder) => reminder.id === execution.createdEntityId);
+          if (!createdReminder) {
+            throw new PlannerError('Scheduled reminder could not be loaded for persistence.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+          }
+          await persistPlannerReminder(authUser.uid, createdReminder);
+        }
+
         await persistAutomationExecution(authUser.uid, execution);
         const updatedRule = listAutomationRules(authUser.uid).find((item) => item.id === rule.id);
         if (updatedRule) await persistAutomationRule(authUser.uid, updatedRule);
