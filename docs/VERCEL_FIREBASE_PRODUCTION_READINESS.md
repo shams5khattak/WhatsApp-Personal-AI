@@ -106,3 +106,13 @@ No cron provider, billing, or external paid service has been enabled.
 - Android refreshes authoritative server system status immediately before dispatching a user-approved WhatsApp reply. If the server status cannot be verified, Emergency Pause is active, or the device is revoked, the reply is blocked.
 - Inline RemoteInput dispatch still requires a user-initiated approval action and an active notification reply capability. If RemoteInput is unavailable, the app uses the honest clipboard/open-WhatsApp fallback; it does not silently send.
 - Real-device tests are still required for pause changes during offline periods, revocation, RemoteInput availability, fallback behavior, and notification lifecycle.
+
+
+## Persisted approval gate for WhatsApp reply dispatch
+
+- The Android Companion now persists the user's explicit smart-reply approval to the authenticated backend before attempting RemoteInput or opening WhatsApp.
+- The server rejects `sent_remote_input` and `opened_intent` draft transitions unless the draft is already in the `approved` state (`DRAFT_APPROVAL_REQUIRED`).
+- Approved drafts cannot be edited or returned to the approval queue. Sent, opened-intent, and rejected drafts are terminal.
+- A draft marked `approved` or `opened_intent` is not counted as a confirmed response. Only `sent_remote_input` updates the communication event to `responded`; opening WhatsApp is only a fallback handoff, not proof of sending.
+- Backend unit tests cover dispatch-before-approval rejection, cross-user draft access rejection, approval followed by dispatch, and terminal-state protection.
+- CI verification for the approval gate is required on both backend and Android before this change is considered validated. Real-device RemoteInput and fallback tests remain release gates.
