@@ -116,3 +116,11 @@ No cron provider, billing, or external paid service has been enabled.
 - A draft marked `approved` or `opened_intent` is not counted as a confirmed response. Only `sent_remote_input` updates the communication event to `responded`; opening WhatsApp is only a fallback handoff, not proof of sending.
 - Backend unit tests cover dispatch-before-approval rejection, cross-user draft access rejection, approval followed by dispatch, and terminal-state protection.
 - CI verification for the approval gate is required on both backend and Android before this change is considered validated. Real-device RemoteInput and fallback tests remain release gates.
+
+
+## Firestore client-side reply state protection
+
+- Firestore Security Rules now reserve `approved`, `sent_remote_input`, and `opened_intent` smart-reply state transitions for the authenticated backend (Firebase Admin SDK).
+- Client SDK writes cannot forge an approved reply, claim a reply was sent, or downgrade an already-approved draft to an editable/pending state.
+- Backend API actions remain responsible for validating the owner, enforcing explicit approval, and persisting reply lifecycle changes.
+- The policy simulator includes negative cases for client-forged approval/dispatch and approved-draft downgrade. This is a repository policy test, not a substitute for running the Firebase Emulator against the deployed rules.
