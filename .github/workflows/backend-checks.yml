@@ -17,6 +17,10 @@ on:
       - "tsconfig.json"
       - "vite.config.ts"
       - "firebase-applet-config.json"
+      - "firestore.rules"
+      - "firestore.rules.test.ts"
+      - "firestore.rules.emulator.test.mjs"
+      - "firebase.json"
       - ".github/workflows/backend-checks.yml"
   pull_request:
     paths:
@@ -50,6 +54,12 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Install temporary Firebase Emulator test tools
+        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing firebase-tools
+
+      - name: Run actual Firestore Emulator security tests
+        run: npx firebase emulators:exec --only firestore --project demo-whatsapp-personal-ai "node --test firestore.rules.emulator.test.mjs"
 
       - name: Backend unit tests
         run: npm test
