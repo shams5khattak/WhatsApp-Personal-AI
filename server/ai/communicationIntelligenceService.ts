@@ -938,11 +938,18 @@ export function mapUnknownSenderToContact(params: {
       );
     }
     resolvedContact = contacts.find((c) => c.id === contactId && c.ownerId === uid);
-    if (!resolvedContact && !contactName) {
+    if (!resolvedContact) {
       throw new CommunicationIntelligenceError(
         'Referenced contact does not exist for this verified user.',
         404,
         'CONTACT_NOT_FOUND',
+      );
+    }
+    if (!resolvedContact.approved) {
+      throw new CommunicationIntelligenceError(
+        'This contact is not approved. Approve the contact before linking an unknown sender.',
+        403,
+        'CONTACT_NOT_APPROVED',
       );
     }
   }
