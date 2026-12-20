@@ -81,7 +81,7 @@ The Android Companion already provides a device-local reminder delivery path:
 - The local alarm receiver checks the cached Emergency Pause and device-revocation state, then displays a reminder notification only when Android notification permission is available.
 - Because alarms are local, they can fire while the phone is offline after they have been registered. This is not cloud push delivery and does not send WhatsApp messages.
 - Android clears scheduled alarms on device reboot. The Companion now registers a `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` receiver that queues a network-constrained WorkManager job. The job checks the server's authoritative Emergency Pause state, fetches the signed-in owner's reminders, and re-registers local alarms. If auth, backend configuration, or network access is unavailable, it does not invent a schedule; the worker retries transient failures and the user can reopen/sync the app.
-- CI verification and real-device reboot/offline tests are still required before this restoration path is considered production-verified.
+- The Android CI build and unit-test workflow has passed for the current branch. Real-device reboot, offline alarm delivery, notification permission denial, and post-reboot catch-up tests are still required before this restoration path is considered production-verified.
 
 Vercel reminder reconciliation remains request-driven:
 - The authenticated planner dashboard and `POST /api/reminders/reconcile` reconcile reminders after planner data is hydrated from Firestore.
@@ -90,10 +90,10 @@ Vercel reminder reconciliation remains request-driven:
 - A server-side status transition to `triggered` is not proof that an Android notification or WhatsApp message was delivered. The Android Companion reports local notification outcomes when it can reach the backend.
 
 Release gates:
-1. Add and test Android boot-time restoration of alarms from a trusted, owner-scoped source, while honoring Emergency Pause, device revocation, and notification permission.
-2. Test recurrence, snooze, reschedule, permission denial, reboot, offline delivery, and post-reboot catch-up on a real Android device.
+1. Validate the implemented Android boot-time alarm restoration on a real device, including Emergency Pause, device revocation, and notification permission handling.
+2. Test reminder recurrence, snooze, reschedule, permission denial, reboot, offline delivery, and post-reboot catch-up on a real Android device.
 3. Keep any future cloud scheduler based on indexed Firestore due-work enumeration and transaction-based occurrence leases; never scan process memory or trust a caller-supplied UID.
-4. Persist attempts and provider outcomes with idempotent bounded retries if a cloud delivery provider is later introduced.
-5. Keep scheduled automation execution separately gated until the Android periodic trigger, server-side durable due-work lease, retry behavior, and every supported action have passed authenticated end-to-end tests. Scheduled WhatsApp reply-draft actions remain blocked because they lack a source message event; never turn this into unattended WhatsApp sending.
+4. Keep provider delivery attempts and outcomes idempotent with bounded retries if a cloud delivery provider is introduced.
+5. Keep scheduled automation execution gated until the Android periodic trigger, Firestore persistence of generated tasks/reminders, durable due-work leases, retry/deduplication behavior, and every supported action have passed authenticated end-to-end tests. Scheduled WhatsApp reply-draft actions remain blocked because they lack a source message event; never turn this into unattended WhatsApp sending.
 
 No cron provider, billing, or external paid service has been enabled.
