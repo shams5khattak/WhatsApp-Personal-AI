@@ -444,7 +444,16 @@ function evaluateDirtyDozenWrite(params: {
       }
       return 'ALLOWED';
     }
-    if (existing.status === 'sent_remote_input' || existing.status === 'rejected') {
+    // Approval and dispatch are trusted backend-only state transitions.
+    if (
+      existing.status === 'approved' ||
+      existing.status === 'sent_remote_input' ||
+      existing.status === 'opened_intent' ||
+      existing.status === 'rejected' ||
+      incoming.status === 'approved' ||
+      incoming.status === 'sent_remote_input' ||
+      incoming.status === 'opened_intent'
+    ) {
       return 'PERMISSION_DENIED';
     }
     if (
@@ -1130,6 +1139,59 @@ function run(): void {
         eventType: 'message',
         priority: 'ultra_vip',
         responseStatus: 'needs_response',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+
+  // Client writes cannot forge an approval state or a successful dispatch state.
+  for (const protectedStatus of ['approved', 'sent_remote_input', 'opened_intent']) {
+    assert.equal(
+      evaluateDirtyDozenWrite({
+        collection: 'smartReplyDrafts',
+        docId: 'draft_client_forgery',
+        auth: { uid: 'userA', emailVerified: true },
+        existing: {
+          ownerId: 'userA',
+          communicationEventId: 'comm_approval',
+          status: 'waiting_approval',
+          createdAt: REQUEST_TIME,
+        },
+        incoming: {
+          ownerId: 'userA',
+          communicationEventId: 'comm_approval',
+          tone: 'formal',
+          status: protectedStatus,
+          createdAt: REQUEST_TIME,
+          updatedAt: REQUEST_TIME,
+        },
+        contactsStore: contacts,
+      }),
+      'PERMISSION_DENIED',
+      `Client must not set smart reply status to ${protectedStatus}`,
+    );
+  }
+
+  // Once approved, a client cannot downgrade the draft back to an editable state.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'smartReplyDrafts',
+      docId: 'draft_approved_locked',
+      auth: { uid: 'userA', emailVerified: true },
+      existing: {
+        ownerId: 'userA',
+        communicationEventId: 'comm_approved',
+        status: 'approved',
+        createdAt: REQUEST_TIME,
+      },
+      incoming: {
+        ownerId: 'userA',
+        communicationEventId: 'comm_approved',
+        tone: 'formal',
+        status: 'waiting_approval',
         createdAt: REQUEST_TIME,
         updatedAt: REQUEST_TIME,
       },
