@@ -890,6 +890,13 @@ export function updateCommunicationEventStatus(params: {
   priority?: CommunicationPriority;
 }): CommunicationEventRecord {
   const { uid, eventId, responseStatus, priority } = params;
+  if (responseStatus === 'responded') {
+    throw new CommunicationIntelligenceError(
+      'A response can only be confirmed after an explicitly approved reply is dispatched through WhatsApp RemoteInput.',
+      409,
+      'RESPONDED_REQUIRES_APPROVED_REPLY_DISPATCH',
+    );
+  }
   const store = getStore(uid);
   const idx = store.events.findIndex((e) => e.id === eventId && e.ownerId === uid);
   if (idx === -1) {
