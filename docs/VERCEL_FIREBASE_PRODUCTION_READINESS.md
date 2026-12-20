@@ -127,3 +127,23 @@ No cron provider, billing, or external paid service has been enabled.
 
 - Firestore client rules also reserve the communication event `responded` state for the backend and prevent clients from forging or undoing a confirmed response. The repository policy simulator covers both attempts; Firebase Emulator verification is still a production gate.
 - Firestore also rejects client-created communication events already marked `responded`; the trusted backend must create or transition that status. The policy simulator covers create, forge, and downgrade attempts.
+
+## Firestore Security Rules Emulator Verification
+
+The repository includes both the fast policy simulator (firestore.rules.test.ts) and a real Firestore Emulator suite (firestore.rules.emulator.test.mjs). The emulator suite loads the checked-in firestore.rules file directly through @firebase/rules-unit-testing; it does not replace or approximate the deployed rules.
+
+Coverage includes:
+- Valid owner creation of a communication event.
+- Rejection of client-created or client-updated responded event status.
+- Rejection of client-created approved, sent_remote_input, and opened_intent smart-reply states.
+- Rejection of client transitions from waiting_approval to protected approval/dispatch states.
+- Rejection of downgrade from an already approved draft.
+- Owner isolation and unverified-account denial.
+
+GitHub Actions installs the emulator test tools temporarily with --no-save --package-lock=false, then runs:
+
+```bash
+npx firebase emulators:exec --only firestore --project demo-whatsapp-personal-ai "node --test firestore.rules.emulator.test.mjs"
+```
+
+The emulator suite, backend tests, TypeScript validation, production web build, and named-database configuration check passed together on commit 36a70865 in [Backend and Web Verification run 50603385366](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50603385366). This is CI verification against the checked-in rules, not a substitute for testing the deployed Firebase project and real authenticated accounts.
