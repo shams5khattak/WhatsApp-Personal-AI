@@ -126,3 +126,4 @@ No cron provider, billing, or external paid service has been enabled.
 - The policy simulator includes negative cases for client-forged approval/dispatch and approved-draft downgrade. This is a repository policy test, not a substitute for running the Firebase Emulator against the deployed rules.
 
 - Firestore client rules also reserve the communication event `responded` state for the backend and prevent clients from forging or undoing a confirmed response. The repository policy simulator covers both attempts; Firebase Emulator verification is still a production gate.
+- Firestore also rejects client-created communication events already marked `responded`; the trusted backend must create or transition that status. The policy simulator covers create, forge, and downgrade attempts.
