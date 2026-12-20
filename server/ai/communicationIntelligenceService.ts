@@ -217,7 +217,9 @@ export function matchSenderToContact(params: {
 } {
   const { uid, senderName, senderPhone, contacts, mappings } = params;
   const senderKey = normalizeSenderKey(senderName, senderPhone);
-  const ownedContacts = contacts.filter((c) => c.ownerId === uid);
+  // Only explicitly approved contacts may participate in automatic sender matching.
+  // Pending/unapproved contacts remain unknown and require user confirmation.
+  const ownedContacts = contacts.filter((c) => c.ownerId === uid && c.approved);
 
   // 1. Explicit manual mapping check
   const savedMapping = mappings.get(senderKey);
