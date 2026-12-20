@@ -60,7 +60,7 @@ jobs:
         run: npm ci
 
       - name: Install temporary Firebase Emulator test tools
-        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing firebase-tools
+        run: npm install --no-save --package-lock=false --legacy-peer-deps @firebase/rules-unit-testing@5.0.2 firebase-tools
 
       - name: Run actual Firestore Emulator security tests
         run: npx firebase emulators:exec --only firestore --project demo-whatsapp-personal-ai "node --test firestore.rules.emulator.test.mjs"
