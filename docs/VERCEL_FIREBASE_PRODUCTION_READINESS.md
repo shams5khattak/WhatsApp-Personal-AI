@@ -97,3 +97,12 @@ Release gates:
 5. Keep scheduled automation execution gated until the Android periodic trigger, Firestore persistence of generated tasks/reminders, durable due-work leases, retry/deduplication behavior, and every supported action have passed authenticated end-to-end tests. Scheduled WhatsApp reply-draft actions remain blocked because they lack a source message event; never turn this into unattended WhatsApp sending.
 
 No cron provider, billing, or external paid service has been enabled.
+
+## Contact trust and WhatsApp reply safety
+
+- Contact profiles expose an explicit Trusted Contact / Approve Contact control. Revoking trust immediately removes the contact from automatic sender matching.
+- Missing legacy approval metadata is treated as untrusted by both the web client and server hydration path. Users can explicitly approve a contact in Contact Memory.
+- Unknown-sender mappings reject unapproved contacts; a previously saved mapping does not override the current contact approval state.
+- Android refreshes authoritative server system status immediately before dispatching a user-approved WhatsApp reply. If the server status cannot be verified, Emergency Pause is active, or the device is revoked, the reply is blocked.
+- Inline RemoteInput dispatch still requires a user-initiated approval action and an active notification reply capability. If RemoteInput is unavailable, the app uses the honest clipboard/open-WhatsApp fallback; it does not silently send.
+- Real-device tests are still required for pause changes during offline periods, revocation, RemoteInput availability, fallback behavior, and notification lifecycle.
