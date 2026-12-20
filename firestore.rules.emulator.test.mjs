@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 const projectId = 'demo-whatsapp-personal-ai';
 let testEnv;
@@ -94,7 +94,7 @@ test('actual Firestore rules reject client-forged smart-reply approval and dispa
 
 test('actual Firestore rules reject downgrading an approved draft', async () => {
   await testEnv.withSecurityRulesDisabled(async context => {
-    const adminDb = getFirestore(context.firestore());
+    const adminDb = context.firestore();
     await setDoc(doc(adminDb, 'smartReplyDrafts/draft_approved'), {
       ...draftData('userA', 'approved'),
       createdAt: new Date(),
