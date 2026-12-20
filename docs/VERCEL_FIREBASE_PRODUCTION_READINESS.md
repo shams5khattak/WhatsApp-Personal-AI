@@ -114,8 +114,9 @@ No cron provider, billing, or external paid service has been enabled.
 - The server rejects `sent_remote_input` and `opened_intent` draft transitions unless the draft is already in the `approved` state (`DRAFT_APPROVAL_REQUIRED`).
 - Approved drafts cannot be edited or returned to the approval queue. Sent, opened-intent, and rejected drafts are terminal.
 - A draft marked `approved` or `opened_intent` is not counted as a confirmed response. Only `sent_remote_input` updates the communication event to `responded`; opening WhatsApp is only a fallback handoff, not proof of sending.
-- Backend unit tests cover dispatch-before-approval rejection, cross-user draft access rejection, approval followed by dispatch, and terminal-state protection.
-- CI verification for the approval gate is required on both backend and Android before this change is considered validated. Real-device RemoteInput and fallback tests remain release gates.
+- `sent_remote_input` records that Android successfully handed the reply payload to the active notification action through `PendingIntent.send()`. It is not a WhatsApp delivery receipt, recipient-read receipt, or independent server-side proof that the message appeared in the chat.
+- Backend unit tests cover dispatch-before-approval rejection, cross-user draft access rejection, approval followed by dispatch, terminal-state protection, and rejection of manual `responded` status changes.
+- Backend/Web and Android CI both passed on commit `41b66cf3062e33302651c030287c136144ae3f1f` ([Backend/Web run 50607355025](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50607355025), [Android run 50607355030](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50607355030)). Real-device RemoteInput and fallback tests remain release gates.
 
 
 ## Firestore client-side reply state protection
@@ -125,7 +126,7 @@ No cron provider, billing, or external paid service has been enabled.
 - Backend API actions remain responsible for validating the owner, enforcing explicit approval, and persisting reply lifecycle changes.
 - The policy simulator includes negative cases for client-forged approval/dispatch and approved-draft downgrade. This is a repository policy test, not a substitute for running the Firebase Emulator against the deployed rules.
 
-- Firestore client rules also reserve the communication event `responded` state for the backend and prevent clients from forging or undoing a confirmed response. The repository policy simulator covers both attempts; Firebase Emulator verification is still a production gate.
+- Firestore client rules also reserve the communication event `responded` state for the backend and prevent clients from forging or undoing a confirmed response. The repository policy simulator and Firestore Emulator suite cover these attempts; deployed-project verification with real authenticated accounts remains a production gate.
 - Firestore also rejects client-created communication events already marked `responded`; the trusted backend must create or transition that status. The policy simulator covers create, forge, and downgrade attempts.
 
 ## Firestore Security Rules Emulator Verification
