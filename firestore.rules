@@ -1215,6 +1215,7 @@ service cloud.firestore {
         && isValidCommunicationEvent(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && incoming().responseStatus != 'responded'
         && (!('matchedContactId' in incoming())
           || (exists(/databases/$(database)/documents/contacts/$(incoming().matchedContactId))
             && get(/databases/$(database)/documents/contacts/$(incoming().matchedContactId)).data.ownerId == request.auth.uid));
