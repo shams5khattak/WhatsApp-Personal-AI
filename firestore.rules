@@ -1272,7 +1272,10 @@ service cloud.firestore {
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(draftId)
         && isValidSmartReplyDraft(incoming())
-        && !(existing().status in ['sent_remote_input', 'rejected'])
+        // Approval and dispatch transitions are backend-only (Admin SDK).
+        // A client must never be able to forge approval or claim a reply was sent.
+        && !(existing().status in ['approved', 'sent_remote_input', 'opened_intent', 'rejected'])
+        && !(incoming().status in ['approved', 'sent_remote_input', 'opened_intent'])
         && incoming().ownerId == existing().ownerId
         && incoming().communicationEventId == existing().communicationEventId
         && incoming().createdAt == existing().createdAt
