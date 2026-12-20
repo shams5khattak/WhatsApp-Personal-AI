@@ -157,3 +157,34 @@ test('unapproved contacts cannot be matched, even through a saved sender mapping
   assert.equal(result.mappingConfirmed, false);
   assert.equal(result.matchingConfidence, 0);
 });
+
+test('unknown sender mapping rejects an unapproved contact', () => {
+  const uid = 'communication-contact-approval-map-test';
+  const now = new Date().toISOString();
+  const contact = {
+    id: 'unapproved_contact_001',
+    ownerId: uid,
+    displayName: 'Unapproved Contact',
+    contactType: 'personal' as const,
+    phoneNumber: '+923001234567',
+    approved: false,
+    memoryEnabled: true,
+    lastInteractionAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  assert.throws(
+    () => mapUnknownSenderToContact({
+      uid,
+      senderName: 'Unknown Sender',
+      senderPhone: '+923001234567',
+      contactId: contact.id,
+      status: 'confirmed',
+      contacts: [contact],
+    }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'CONTACT_NOT_APPROVED',
+  );
+});
