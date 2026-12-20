@@ -1048,6 +1048,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
+            // Persist the user's explicit approval before any Android RemoteInput or
+            // WhatsApp fallback action. The backend rejects dispatch states without this gate.
+            try {
+                apiClient.executeSmartReplyDraftAction(draft.id, "approve", cleanText)
+            } catch (err: Exception) {
+                _uiState.update {
+                    it.copy(
+                        intelBusy = false,
+                        errorBanner = err.message ?: "Could not record reply approval. Reply was not sent.",
+                    )
+                }
+                return@launch
+            }
+
             val notifId = matchingNotif?.id ?: matchingEvent?.sourceNotificationId ?: draft.communicationEventId
             val dedupKey = matchingNotif?.dedupKey ?: matchingEvent?.dedupKey ?: draft.communicationEventId
             val packageName = matchingNotif?.packageName ?: matchingEvent?.packageName ?: "com.whatsapp"
