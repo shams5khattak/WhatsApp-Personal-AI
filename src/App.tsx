@@ -64,6 +64,7 @@ import {
   saveVoiceSettingsDoc,
   syncUserProfileDoc,
   toggleContactMemoryDoc,
+  setContactApprovalDoc,
   updateContactMemoryDoc,
 } from './services/firestoreService';
 import { safeOptionalTrim, safeTrim } from './utils/safeString';
@@ -1957,6 +1958,23 @@ export default function App() {
     setPersistedLogs((prev) => [log, ...prev].slice(0, 80));
   };
 
+  const handleToggleContactApproval = async (contactId: string, approved: boolean) => {
+    if (!firebaseUser?.emailVerified) return;
+    await setContactApprovalDoc(firebaseUser.uid, contactId, approved);
+    const nextContacts = contacts.map((c) =>
+      c.id === contactId ? { ...c, approved, updatedAt: new Date().toISOString() } : c,
+    );
+    setContacts(nextContacts);
+    void syncCountsToBackend(nextContacts, memories);
+    const log = await appendActivityLogDoc(firebaseUser.uid, {
+      category: 'security',
+      action: approved ? 'Contact trust approved' : 'Contact trust revoked',
+      detail: `Contact ID: ${contactId}`,
+      actor: 'Web Console',
+    });
+    setPersistedLogs((prev) => [log, ...prev].slice(0, 80));
+  };
+
   const handleDeleteContact = async (contactId: string) => {
     if (!firebaseUser?.emailVerified) return;
     await deleteContactWithMemoriesDoc(firebaseUser.uid, contactId);
@@ -3706,6 +3724,7 @@ export default function App() {
                 onToggleAutoExtract={handleToggleAutoExtract}
                 onCreateContact={handleCreateContact}
                 onToggleContactMemory={handleToggleContactMemory}
+                onToggleContactApproval={handleToggleContactApproval}
                 onDeleteContact={handleDeleteContact}
                 onClearContactMemories={handleClearContactMemories}
                 onCreateMemory={handleCreateMemory}
