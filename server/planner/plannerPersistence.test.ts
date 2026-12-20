@@ -176,3 +176,61 @@ test('daily automation is due after local time once per local calendar day', () 
   assert.equal(isAutomationScheduleDue({ ...rule, lastRunAt: new Date(after).toISOString() }, nextDay), true);
   resetPlannerStoreForTests(uid);
 });
+
+test('scheduled task deduplication survives a Firestore-style cold-start hydration', () => {
+  const uid = 'planner-task-dedup-hydration-test';
+  resetPlannerStoreForTests(uid);
+  const dedupKey = 'auto_task_rule_daily_2026-12-20';
+  const first = createTask(uid, {
+    title: 'Daily follow-up',
+    dedupKey,
+  }).task;
+
+  replacePlannerStoreFromClient({
+    uid,
+    tasks: [first],
+    reminders: [],
+    automationRules: [],
+    automationExecutions: [],
+  });
+
+  const retried = createTask(uid, {
+    title: 'Daily follow-up',
+    dedupKey,
+  });
+  assert.equal(retried.duplicate, true);
+  assert.equal(retried.task.id, first.id);
+  resetPlannerStoreForTests(uid);
+});
+
+test('scheduled reminder deduplication survives a Firestore-style cold-start hydration', () => {
+  const uid = 'planner-reminder-dedup-hydration-test';
+  resetPlannerStoreForTests(uid);
+  const dedupKey = 'auto_rem_rule_daily_2026-12-20';
+  const first = createReminder(uid, {
+    title: 'Daily check-in',
+    scheduledDate: '2026-12-20',
+    scheduledTime: '10:00',
+    timezone: 'Asia/Karachi',
+    dedupKey,
+  }).reminder;
+
+  replacePlannerStoreFromClient({
+    uid,
+    tasks: [],
+    reminders: [first],
+    automationRules: [],
+    automationExecutions: [],
+  });
+
+  const retried = createReminder(uid, {
+    title: 'Daily check-in',
+    scheduledDate: '2026-12-20',
+    scheduledTime: '10:00',
+    timezone: 'Asia/Karachi',
+    dedupKey,
+  });
+  assert.equal(retried.duplicate, true);
+  assert.equal(retried.reminder.id, first.id);
+  resetPlannerStoreForTests(uid);
+});
