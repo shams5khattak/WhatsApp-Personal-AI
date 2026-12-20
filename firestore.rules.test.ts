@@ -387,6 +387,10 @@ function evaluateDirtyDozenWrite(params: {
       return 'PERMISSION_DENIED';
     }
     if (existing) {
+      // The trusted backend alone may confirm a response; clients cannot forge or undo it.
+      if (existing.responseStatus === 'responded' || incoming.responseStatus === 'responded') {
+        return 'PERMISSION_DENIED';
+      }
       if (
         incoming.sourceNotificationId !== existing.sourceNotificationId ||
         incoming.dedupKey !== existing.dedupKey ||
@@ -1138,6 +1142,64 @@ function run(): void {
         packageName: 'com.whatsapp',
         eventType: 'message',
         priority: 'ultra_vip',
+        responseStatus: 'needs_response',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+
+  // Clients cannot forge a confirmed communication response or downgrade one.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'communicationEvents',
+      docId: 'comm_forged_response',
+      auth: { uid: 'userA', emailVerified: true },
+      existing: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_1',
+        dedupKey: 'dedup_1',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'waiting_approval',
+        createdAt: REQUEST_TIME,
+      },
+      incoming: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_1',
+        dedupKey: 'dedup_1',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'responded',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'communicationEvents',
+      docId: 'comm_undo_response',
+      auth: { uid: 'userA', emailVerified: true },
+      existing: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_2',
+        dedupKey: 'dedup_2',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'responded',
+        createdAt: REQUEST_TIME,
+      },
+      incoming: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_2',
+        dedupKey: 'dedup_2',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
         responseStatus: 'needs_response',
         createdAt: REQUEST_TIME,
         updatedAt: REQUEST_TIME,
