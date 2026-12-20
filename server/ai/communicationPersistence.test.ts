@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applySmartReplyAction,
+  createApprovalDraftFromAutomation,
   hydrateCommunicationStoreFromClient,
   listCommunicationEvents,
   mapUnknownSenderToContact,
@@ -187,4 +189,86 @@ test('unknown sender mapping rejects an unapproved contact', () => {
       error instanceof Error &&
       (error as Error & { code?: string }).code === 'CONTACT_NOT_APPROVED',
   );
+});
+
+
+function createTestApprovalDraft(uid: string, eventId: string) {
+  const event = {
+    id: eventId,
+    ownerId: uid,
+    senderName: 'Saved Contact',
+    matchedContactId: null,
+    matchedContactName: null,
+  } as NonNullable<Parameters<typeof createApprovalDraftFromAutomation>[0]['event']>;
+  const draft = createApprovalDraftFromAutomation({
+    uid,
+    event,
+    draftText: 'I will call you shortly.',
+  });
+  assert.ok(draft);
+  return draft;
+}
+
+test('smart reply dispatch is blocked until explicit approval is persisted', () => {
+  const uid = 'communication-reply-approval-test';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  const draft = createTestApprovalDraft(uid, 'event_reply_approval');
+
+  assert.throws(
+    () => applySmartReplyAction({ uid, draftId: draft.id, action: 'sent_remote_input' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'DRAFT_APPROVAL_REQUIRED',
+  );
+  assert.throws(
+    () => applySmartReplyAction({ uid, draftId: draft.id, action: 'opened_intent' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'DRAFT_APPROVAL_REQUIRED',
+  );
+
+  const approved = applySmartReplyAction({
+    uid,
+    draftId: draft.id,
+    action: 'approve',
+    editedText: 'I will call you in ten minutes.',
+  });
+  assert.equal(approved.draft.status, 'approved');
+  assert.equal(approved.draft.draftText, 'I will call you in ten minutes.');
+
+  const dispatched = applySmartReplyAction({
+    uid,
+    draftId: draft.id,
+    action: 'sent_remote_input',
+  });
+  assert.equal(dispatched.draft.status, 'sent_remote_input');
+
+  assert.throws(
+    () => applySmartReplyAction({ uid, draftId: draft.id, action: 'save' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'DRAFT_TERMINAL_STATE',
+  );
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+test('smart reply drafts cannot be approved or dispatched by another user', () => {
+  const ownerUid = 'communication-reply-owner-test';
+  const otherUid = 'communication-reply-other-user';
+  resetCommunicationIntelligenceStoreForTests(ownerUid);
+  resetCommunicationIntelligenceStoreForTests(otherUid);
+  const draft = createTestApprovalDraft(ownerUid, 'event_reply_owner');
+
+  assert.throws(
+    () => applySmartReplyAction({ uid: otherUid, draftId: draft.id, action: 'approve' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'DRAFT_NOT_FOUND',
+  );
+  assert.equal(
+    applySmartReplyAction({ uid: ownerUid, draftId: draft.id, action: 'approve' }).draft.status,
+    'approved',
+  );
+  resetCommunicationIntelligenceStoreForTests(ownerUid);
+  resetCommunicationIntelligenceStoreForTests(otherUid);
 });
