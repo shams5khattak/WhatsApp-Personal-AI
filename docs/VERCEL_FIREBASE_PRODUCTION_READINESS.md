@@ -51,7 +51,7 @@ The application can verify Firebase ID tokens without a service-account private 
 
 ## Still not production-complete
 
-- Durable scheduled reminders and automation execution need an external scheduler. The in-process scheduler is intentionally disabled in serverless execution.
+- Vercel does not provide a guaranteed background scheduler in this configuration. Android Companion now supplies a best-effort periodic trigger for scheduled automations; server-side due checks and durable leases remain authoritative. Exact-time execution and always-on cloud execution are not guaranteed.
 - Android Companion must be configured with the verified public HTTPS API URL after a real backend deployment exists. The app no longer defaults to the browser-protected AI Studio preview URL.
 - Run authenticated end-to-end tests against the deployed environment before changing the PR from Draft or merging it.
 
@@ -70,8 +70,9 @@ The automation builder now requires a local 24-hour `HH:MM` time for `scheduled_
 - Each daily occurrence is protected by a Firestore transaction lease with a worker token, expiry, persisted attempt ceiling, and bounded retry time.
 - Emergency Pause is re-read from the server-only Firestore setting immediately before each scheduled action. If the state cannot be verified, execution fails closed.
 - Opening the Automation view requests reconciliation and refreshes task, reminder, and automation state.
-- This is request-driven catch-up, not a guaranteed background schedule. No Vercel cron, external scheduler, billing, or paid service has been enabled. Automations will not run at the exact configured time unless an authenticated app request triggers reconciliation.
-- Real scheduled execution, multi-device concurrency, failure recovery, action idempotency, and approval behavior still require end-to-end testing. Do not describe the feature as a reliable always-on scheduler yet.
+- Android Companion also enqueues a unique WorkManager periodic job with the platform minimum interval of 15 minutes and a connected-network constraint. It checks the signed-in Firebase UID against the paired device UID, reads authoritative system status, stops when Emergency Pause is active, and then calls the authenticated reconciliation endpoint. WorkManager is best-effort: Android may defer or skip execution because of Doze, battery restrictions, force-stop, missing network, or app lifecycle state. The configured HH:MM time is therefore a due-after time, not an exact delivery promise.
+- No Vercel cron, external scheduler, billing, or paid service has been enabled. There is no guaranteed cloud execution when the phone is offline or the Companion is not running.
+- Multi-device concurrency, failure recovery, action idempotency, and approval behavior still require authenticated end-to-end testing. Do not describe the feature as a reliable always-on scheduler yet.
 
 ## Reminder delivery and serverless catch-up behavior
 
@@ -93,6 +94,6 @@ Release gates:
 2. Test recurrence, snooze, reschedule, permission denial, reboot, offline delivery, and post-reboot catch-up on a real Android device.
 3. Keep any future cloud scheduler based on indexed Firestore due-work enumeration and transaction-based occurrence leases; never scan process memory or trust a caller-supplied UID.
 4. Persist attempts and provider outcomes with idempotent bounded retries if a cloud delivery provider is later introduced.
-5. Keep scheduled automation execution separately gated until its own durable due-work, lease, retry, approval, and delivery pipeline is implemented.
+5. Keep scheduled automation execution separately gated until the Android periodic trigger, server-side durable due-work lease, retry behavior, and every supported action have passed authenticated end-to-end tests. Scheduled WhatsApp reply-draft actions remain blocked because they lack a source message event; never turn this into unattended WhatsApp sending.
 
 No cron provider, billing, or external paid service has been enabled.
