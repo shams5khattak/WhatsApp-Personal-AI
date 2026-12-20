@@ -44,6 +44,7 @@ interface ContactMemoryViewProps {
     phoneNumber: string | null;
   }) => Promise<ContactRecord>;
   onToggleContactMemory: (contactId: string, enabled: boolean) => Promise<void>;
+  onToggleContactApproval: (contactId: string, approved: boolean) => Promise<void>;
   onDeleteContact: (contactId: string) => Promise<void>;
   onClearContactMemories: (contactId: string) => Promise<void>;
   onCreateMemory: (
@@ -124,6 +125,7 @@ export function ContactMemoryView({
   onToggleAutoExtract,
   onCreateContact,
   onToggleContactMemory,
+  onToggleContactApproval,
   onDeleteContact,
   onClearContactMemories,
   onCreateMemory,
@@ -648,6 +650,24 @@ export function ContactMemoryView({
                       <span>
                         {selectedContact.memoryEnabled ? 'Memory Enabled' : 'Memory Disabled'}
                       </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={status.emergencyPause}
+                      onClick={() => void onToggleContactApproval(selectedContact.id, !selectedContact.approved)}
+                      className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium whitespace-nowrap ${
+                        selectedContact.approved ? 'lux-alert-success' : 'lux-alert-warning'
+                      }`}
+                      style={{
+                        color: selectedContact.approved ? 'var(--lux-success)' : 'var(--lux-warning)',
+                      }}
+                      title={selectedContact.approved
+                        ? 'Revoke trust. This contact will no longer match incoming senders.'
+                        : 'Approve this contact for trusted sender matching.'}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>{selectedContact.approved ? 'Trusted Contact' : 'Approve Contact'}</span>
                     </button>
 
                     {confirmClearContactId === selectedContact.id ? (
