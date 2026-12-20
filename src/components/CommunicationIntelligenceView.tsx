@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   FileText,
@@ -801,18 +800,6 @@ export function CommunicationIntelligenceView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <LuxuryButton
-                      type="button"
-                      variant="secondary"
-                      disabled={emergencyPause || busyAction !== null}
-                      onClick={() =>
-                        void onUpdateEventStatus(activeEvent.id, 'responded')
-                      }
-                      className="h-8 px-3 text-xs"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      <span>Mark Responded</span>
-                    </LuxuryButton>
                     <LuxuryButton
                       type="button"
                       variant="ghost"
