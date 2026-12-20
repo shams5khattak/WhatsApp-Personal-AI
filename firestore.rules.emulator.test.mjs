@@ -122,3 +122,15 @@ test('actual Firestore rules reject unverified accounts', async () => {
   const db = testEnv.authenticatedContext('userC', { email_verified: false }).firestore();
   await assertFails(setDoc(doc(db, 'communicationEvents/event_unverified'), eventData('userC')));
 });
+
+test('actual Firestore rules reject client approval and dispatch transitions from waiting_approval', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  for (const status of ['approved', 'sent_remote_input', 'opened_intent']) {
+    const draftRef = doc(db, `smartReplyDrafts/transition_${status}`);
+    await assertSucceeds(setDoc(draftRef, draftData('userA', 'waiting_approval')));
+    await assertFails(updateDoc(draftRef, {
+      status,
+      updatedAt: serverTimestamp()
+    }));
+  }
+});
