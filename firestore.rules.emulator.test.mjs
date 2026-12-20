@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+
+const projectId = 'demo-whatsapp-personal-ai';
+let testEnv;
+
+const eventData = (ownerId, responseStatus = 'needs_response') => ({
+  ownerId,
+  sourceNotificationId: 'notification_001',
+  dedupKey: 'dedup_001',
+  packageName: 'com.whatsapp',
+  eventType: 'message',
+  senderName: 'Ali',
+  messageText: 'Please call me back.',
+  isGroup: false,
+  matchingConfidence: 0.9,
+  mappingConfirmed: false,
+  priority: 'normal',
+  priorityReason: 'Normal incoming message',
+  priorityConfidence: 0.8,
+  requiresConfirmation: true,
+  analysisStatus: 'processed',
+  summary: 'Ali requested a call back.',
+  detectedIntents: ['call_back'],
+  deadlines: [],
+  commitments: [],
+  responseRequired: true,
+  responseStatus,
+  remoteInputAvailable: true,
+  receivedAt: '2026-12-20T12:00:00.000Z',
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp()
+});
+
+const draftData = (ownerId, status = 'waiting_approval') => ({
+  ownerId,
+  communicationEventId: 'event_001',
+  recipientName: 'Ali',
+  tone: 'polite',
+  language: 'Roman Urdu',
+  draftText: 'Theek hai, main aap ko call karta hoon.',
+  status,
+  userEdited: false,
+  sourceEventIds: ['event_001'],
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp()
+});
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId,
+    firestore: { rules: fs.readFileSync(path.join(process.cwd(), 'firestore.rules'), 'utf8') }
+  });
+});
+
+after(async () => {
+  await testEnv?.cleanup();
+});
+
+test('actual Firestore rules allow an owner to create a valid communication event', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertSucceeds(setDoc(doc(db, 'communicationEvents/event_001'), eventData('userA')));
+});
+
+test('actual Firestore rules reject a client-created event already marked responded', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertFails(setDoc(
+    doc(db, 'communicationEvents/event_forged_response'),
+    eventData('userA', 'responded')
+  ));
+});
+
+test('actual Firestore rules reject a client changing an event to responded', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertFails(updateDoc(doc(db, 'communicationEvents/event_001'), {
+    responseStatus: 'responded',
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test('actual Firestore rules reject client-forged smart-reply approval and dispatch states', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  for (const status of ['approved', 'sent_remote_input', 'opened_intent']) {
+    await assertFails(setDoc(
+      doc(db, `smartReplyDrafts/draft_${status}`),
+      draftData('userA', status)
+    ));
+  }
+});
+
+test('actual Firestore rules reject downgrading an approved draft', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const adminDb = getFirestore(context.firestore());
+    await setDoc(doc(adminDb, 'smartReplyDrafts/draft_approved'), {
+      ...draftData('userA', 'approved'),
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+  });
+
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertFails(updateDoc(doc(db, 'smartReplyDrafts/draft_approved'), {
+    status: 'waiting_approval',
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test('actual Firestore rules enforce per-user ownership', async () => {
+  const db = testEnv.authenticatedContext('userB', { email_verified: true }).firestore();
+  await assertFails(setDoc(doc(db, 'communicationEvents/event_001'), eventData('userB')));
+  await assertFails(updateDoc(doc(db, 'communicationEvents/event_001'), {
+    summary: 'Attempted cross-account modification',
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test('actual Firestore rules reject unverified accounts', async () => {
+  const db = testEnv.authenticatedContext('userC', { email_verified: false }).firestore();
+  await assertFails(setDoc(doc(db, 'communicationEvents/event_unverified'), eventData('userC')));
+});
