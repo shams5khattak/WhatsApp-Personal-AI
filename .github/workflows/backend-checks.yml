@@ -32,6 +32,10 @@ on:
       - "tsconfig.json"
       - "vite.config.ts"
       - "firebase-applet-config.json"
+      - "firestore.rules"
+      - "firestore.rules.test.ts"
+      - "firestore.rules.emulator.test.mjs"
+      - "firebase.json"
       - ".github/workflows/backend-checks.yml"
   workflow_dispatch:
 
