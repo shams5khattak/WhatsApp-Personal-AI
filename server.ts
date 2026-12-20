@@ -619,7 +619,8 @@ function sanitizeIncomingContact(
     displayName,
     contactType,
     phoneNumber: typeof r.phoneNumber === 'string' ? r.phoneNumber.slice(0, 30) : null,
-    approved: typeof r.approved === 'boolean' ? r.approved : true,
+    // Missing trust metadata must fail closed; users can explicitly approve the contact in Contact Memory.
+    approved: typeof r.approved === 'boolean' ? r.approved : false,
     memoryEnabled: typeof r.memoryEnabled === 'boolean' ? r.memoryEnabled : true,
     lastInteractionAt:
       typeof r.lastInteractionAt === 'string' ? r.lastInteractionAt.slice(0, 40) : null,
