@@ -940,7 +940,7 @@ export function CommunicationIntelligenceView({
                         className="flex-1 h-9 rounded-lg border lux-border lux-surface px-3 text-xs lux-text focus:outline-none focus:ring-2 focus:ring-[var(--lux-primary)]"
                       >
                         <option value="">Select saved contact to map...</option>
-                        {contacts.map((c) => (
+                        {contacts.filter((c) => c.approved).map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.displayName} ({c.contactType})
                           </option>
