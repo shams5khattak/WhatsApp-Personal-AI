@@ -1,44 +1,41 @@
 # PHASE STATUS AUDIT — WHATSAPP PERSONAL AI (PHASES 1–10)
-**Project:** WhatsApp Personal AI (`cad63182-17f2-4d3c-adbb-d0857c69ea01`)  
-**Audit Date:** 2026-12-21  
-**Canonical Registry:** `src/data/phaseStatusRegistry.ts`  
-**Active Phase:** Phase 8 — Tasks, Reminders, Automations & Luxury Theme Studio  
+**Audit date:** 2026-12-21  
+**Branch:** `deploy/vercel-compatibility-audit`  
+**Verified commit:** `23d4c6055e6fa812854b1eadd0f42c468856f5c6`  
+**Canonical registry:** `src/data/phaseStatusRegistry.ts`  
+**Active feature phase:** Phase 8; Phase 9 acceptance work remains outstanding.
 
----
+## Current status
 
-## 1. Canonical Phase Status Matrix (Phases 1–10)
+| Phase | Scope | Status | Verification boundary |
+|---|---|---|---|
+| 1–5 | Web foundation, AI, voice, Firebase persistence, contact memory | Accepted / Implemented | Existing web/backend and rules verification; Android coverage varies by phase |
+| 6 | Android Companion and Urdu voice | Tested (Web/Backend); Android Implemented | Windows GitHub Actions unit tests + Debug APK build passed; real-device runtime pending |
+| 7 | Communication Intelligence, free-only AI, Luxury UI | Tested (Web/Backend); Android Implemented | Windows GitHub Actions unit tests + Debug APK build passed; provider live-account availability and real-device runtime are separate checks |
+| 8 | Tasks, reminders, automations, Theme Studio | Tested (Web/Backend/Firestore); Android Implemented | Windows GitHub Actions unit tests + Debug APK build passed; reboot, offline and permission behavior need real-device acceptance |
+| 9 | Contact Intelligence and end-to-end reply orchestration | Planned / Partial implementation | Trust controls, persisted approval gates and security tests exist; full authenticated Web + Android E2E acceptance is not complete |
+| 10 | Final security audit, deployed E2E and production sign-off | Planned | Live Vercel/Firebase environment and real-device release gates remain |
 
-All four surfaces—Web Dashboard (`src/components/DashboardView.tsx`), Navigation Views (`src/components/SectionViews.tsx`), Backend APIs (`/api/system/status`, `/api/phases/status`, `/api/health`), and Android Companion (`MainViewModel.kt`, `DashboardScreen.kt`)—read from or mirror the single canonical registry `PHASE_STATUS_REGISTRY` in `src/data/phaseStatusRegistry.ts`.
+## Latest exact-commit CI verification
 
-| Phase | Title | Overall Status | Web Status | Backend Status | Android Status | Verification Scope |
-| --- | --- | --- | --- | --- | --- | --- |
-| **1** | Web Project Foundation & Dashboard | Accepted | Accepted | Accepted | Planned | Web + Backend Runtime Tested |
-| **2** | Gemini AI Engine & Function Calling | Accepted | Accepted | Accepted | Planned | Web + Backend Runtime Tested |
-| **3** | Push-to-Talk Voice Assistant & TTS | Accepted | Accepted | Accepted | Planned | Web + Backend Runtime Tested |
-| **4** | Firebase Auth & User-Isolated Firestore Persistence | Accepted | Accepted | Accepted | Accepted | Web + Backend + Firestore Rules Tested |
-| **5** | Contact-Isolated AI Memory & Relationship Intelligence | Accepted | Accepted | Accepted | Implemented | Web + Backend + Firestore Rules Tested |
-| **6** | Native Android Companion & Pakistani Urdu Voice Engine | Tested | Tested | Tested | Implemented | Web/Backend + Cloud TTS Runtime Tested; Android Windows CI Build + Unit Tests Passed; Real-Device Runtime Pending |
-| **7** | Communication Intelligence, Free-Only AI & Luxury 12-Theme UI | **Tested** | **Tested** | **Tested** | **Implemented** | Web/Backend/Rules Runtime Tested; Android Windows CI Build + Unit Tests Passed; Real-Device Runtime Pending |
-| **8** | Tasks, Reminders, Automations & Luxury Theme Studio | Tested | Tested | Tested | Implemented | Web/Backend + Firestore Rules Runtime Tested; Android Windows CI Build + Unit Tests Passed; Real-Device Runtime Pending |
-| **9** | Contact Intelligence & End-to-End Reply Orchestration | Planned | Planned | Planned | Planned | Planned — Not Yet Accepted; security gates and partial orchestration are implemented, end-to-end acceptance remains pending |
-| **10** | Final Security Audit, E2E Verification & Production Deployment | Planned | Planned | Planned | Planned | Planned — Not Implemented Yet |
+Both workflows completed successfully for commit `23d4c6055e6fa812854b1eadd0f42c468856f5c6`.
 
----
+- **Backend/Web:** [run 50872144576](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50872144576) — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build and named Firestore database configuration passed.
+- **Android:** [run 50872144428](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50872144428) — `testDebugUnitTest`, `assembleDebug`, Firebase resource diagnostics, temporary-config cleanup, APK artifact upload, test-report upload and build summary passed.
+- The Android workflow validated the supplied `GOOGLE_SERVICES_JSON_B64` against the configured Firebase project ID and package `com.whatsapppersonalai.companion`. This verifies CI configuration matching; it does not prove live sign-in or runtime behavior on a physical device.
+- APK artifact: `whatsapp-personal-ai-debug-apk`, 22,884,164 bytes; test reports/logs are stored separately. Artifacts expire on 2027-01-04. They have not been downloaded or released.
 
-## 2. Verification Basis & Honesty Separation
+## Production gates still open
 
-### 2.1 Runtime-Verified Surfaces (Node.js / Express / Vite / Firestore / Web TypeScript)
-- `vite build` (`compile_applet`) and `tsc --noEmit` (`lint_applet`) passed cleanly with **0 errors**.
-- `npx eslint firestore.rules && npx tsx firestore.rules.test.ts` passed (`EXIT=0`), verifying 12/12 Dirty Dozen denials, `ownerId` isolation, Free-Only 6-provider rules (`monthlySpendLimitUsd == 0`), 12-theme settings, and terminal lock protections; rules deployed via `DeployRules`.
-- `scripts/test-free-providers.ts` and `scripts/test-phase7.ts` passed (`EXIT=0`), covering `gemini-4-hydrogen` primary + free fallbacks + parameter sanitization, hard-blocking of `xai-grok` and paid models (`403 PAID_MODEL_BLOCKED_FREE_ONLY`), Cloudflare 10,000 Neurons/day cap, Cohere Trial gate, header quota extraction with `"Quota information unavailable"` fallback, 12 themes, TTS normalization, and zero client secret scans.
-- Live HTTP checks against `http://127.0.0.1:3000` verified `GET /api/health` (`200`, `phase: 7`), `401 AUTH_REQUIRED` barriers on `/api/ai/providers`, `/api/ai/health`, `/api/phases/status`, and `/api/system/status`.
+1. Verify Vercel project routing/build settings and securely configure `FIREBASE_SERVICE_ACCOUNT_JSON` for the intended environment. Confirm the service account project and named Firestore database match the Android/web Firebase project.
+2. Verify Firebase Authentication providers in the Firebase Console and test registration, sign-in, token refresh and sign-out using a dedicated account.
+3. Run authenticated Web + Android end-to-end tests for pairing, contact trust, notification ingestion, approval persistence, RemoteInput dispatch and safe fallback behavior.
+4. Test real-device notification listener permission, battery restrictions, reboot restoration, reminder recurrence/snooze/reschedule, offline alarm delivery, post-reboot catch-up, Emergency Pause and device revocation.
+5. Complete Phase 9 acceptance, then Phase 10 security/release audit. Do not change the PR from Draft, merge, deploy or release until authorized and all gates pass.
 
-### 2.2 Native Android CI Build Verification (Windows + JUnit4)
-- GitHub Actions Windows workflow `.github/workflows/android-build.yml` has now successfully executed `testDebugUnitTest assembleDebug` for the current branch commit `c0ada0bac45202d6eb37b798f031e04b89ce3854`.
-- JDK 17, Android SDK 35, Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact uploads all passed. The APK and test-report artifacts are retained by GitHub Actions for 14 days.
-- This verifies compilation, unit tests, and packaging only. It does **not** verify Firebase sign-in, notification listener permission, WhatsApp RemoteInput behavior, reminders after reboot, battery restrictions, or real-device runtime. Android phases remain `Implemented` until those device-level acceptance tests pass.
+## Safety and cost boundaries
 
-### 2.3 Phase Boundaries (Current Registry: Phase 8 Active)
-- **Phase 8**: Tasks, reminders, timezone-aware scheduling, approval-gated automations, Emergency Pause enforcement, and Theme Studio are implemented and runtime-tested on Web/Backend/Firestore. Android Windows CI build and unit tests have passed for the current branch. Real-device reboot, alarm, notification permission, Firebase sign-in, and offline behavior remain unverified.
-- **Phase 9**: Contact trust, server-side approval gates, device checks, and supported reply orchestration have partial implementation and security tests. The phase remains `Planned` in the canonical registry until full authenticated Web + Android end-to-end acceptance is complete.
-- **Phase 10**: Final production security audit, deployed authenticated E2E tests, release verification, and production sign-off remain `Planned`.
+- No deployment, merge, billing activation, paid scheduler or paid provider was enabled.
+- WhatsApp reply dispatch remains explicit-approval-gated; opening WhatsApp is not proof of sending or delivery.
+- Android WorkManager is best-effort (minimum periodic interval 15 minutes); it is not an exact-time or always-on cloud scheduler.
+- A successful CI APK build is not, by itself, production release approval.
