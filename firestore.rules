@@ -35,10 +35,19 @@ service cloud.firestore {
       return lang is string && lang in ['auto', 'en', 'ur', 'roman-ur'];
     }
 
+    function isValidStringListItem(arr, index, maxItemLen) {
+      return arr.size() <= index
+        || (arr[index] is string && arr[index].size() >= 1 && arr[index].size() <= maxItemLen);
+    }
+
     function isBoundedStringList(arr, maxCount, maxItemLen) {
       return arr is list
         && arr.size() <= maxCount
-        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= maxItemLen));
+        && isValidStringListItem(arr, 0, maxItemLen)
+        && isValidStringListItem(arr, 1, maxItemLen)
+        && isValidStringListItem(arr, 2, maxItemLen)
+        && isValidStringListItem(arr, 3, maxItemLen)
+        && isValidStringListItem(arr, 4, maxItemLen);
     }
 
     // 3. Entity Validation Blueprints
