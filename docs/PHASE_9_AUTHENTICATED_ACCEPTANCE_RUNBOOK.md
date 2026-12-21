@@ -56,3 +56,14 @@ This runbook defines the acceptance evidence required before Phase 9 can be mark
 ## Release boundary
 
 Do not merge the Draft PR, deploy, enable billing, publish/release the APK, or claim production readiness based on this runbook. Those actions require explicit authorization and successful completion of all applicable acceptance gates.
+
+
+### Latest automated security-fix CI evidence (2026-12-22)
+
+- Commit `ed19f62e608384f336bd648b1a14afe7d3533143` makes `POST /api/memories/extract` resolve the contact from the authenticated owner's persisted Firestore record and require both persisted approval and memory consent. Client-supplied approval/consent flags are ignored for authorization; missing or ineligible contacts are rejected with HTTP 403.
+- Duplicate/conflict checks now use persisted owner-scoped contact memories for the canonical contact rather than a client-provided `existingMemories` list.
+- Regression tests cover success for approved + consent-enabled contacts and denial for unapproved, consent-disabled, foreign-owner, and wrong-contact records.
+- Backend/Web PR CI [run `50895979885`](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50895979885): **passed**.
+- Android Windows PR CI [run `50895980054`](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50895980054): **passed**, including Android unit tests and Debug APK assembly.
+- Android Actions artifacts uploaded: `whatsapp-personal-ai-debug-apk` (22,884,160 bytes) and `android-build-logs-and-test-reports` (22,811 bytes). Not downloaded, installed, or released.
+- Live authenticated Web/Firebase acceptance and physical Android WhatsApp notification/RemoteInput acceptance remain **not yet executed/verified**. Phase 9 remains **In Progress**; Phase 10 remains **Planned**.
