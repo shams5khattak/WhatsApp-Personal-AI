@@ -7,6 +7,8 @@ import {
   registerOrUpdateUserDevice,
   syncDevicesIntoServerStore,
   getUserDevicesList,
+  ingestWhatsAppNotifications,
+  recordNotificationActionResult,
 } from './devicePairingService.ts';
 
 test('serverless device hydration never reactivates a terminally revoked device', () => {
@@ -119,7 +121,6 @@ test('companion-only operations require a registered active Android device', () 
 
 test('notification action results are restricted to the originating Android device', () => {
   const uid = 'notification-device-binding-test';
-  const { ingestWhatsAppNotifications, recordNotificationActionResult } = require('./devicePairingService.ts') as typeof import('./devicePairingService.ts');
   registerOrUpdateUserDevice(uid, { deviceId: 'android_origin_01', deviceName: 'Origin', platform: 'android' });
   const ingested = ingestWhatsAppNotifications(uid, 'android_origin_01', [{
     packageName: 'com.whatsapp', senderName: 'Test Sender', messageText: 'Hello',
