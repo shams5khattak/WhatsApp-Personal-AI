@@ -143,3 +143,22 @@ test('notification persistence prunes old events and dedupe records beyond the 2
   assert.equal(events[0]?.id, 'wn_event_200');
   assert.equal(events.some((event) => event.id === 'wn_event_000'), false);
 });
+
+
+test('persisted notification action results reject a different paired device', async () => {
+  const db = notificationFirestore();
+  const event = makeEvent({ deviceId: 'android_origin_01' });
+  assert.equal(await persistNotificationEvent('notification-test-user', event, db), true);
+  assert.equal(
+    await updatePersistedNotificationAction(
+      'notification-test-user', event.id, 'opened_intent', true, db, 'android_other_02',
+    ),
+    null,
+  );
+  const unchanged = await listPersistedNotificationEvents('notification-test-user', 50, db);
+  assert.equal(unchanged[0]?.actionStatus, 'captured');
+  const updated = await updatePersistedNotificationAction(
+    'notification-test-user', event.id, 'opened_intent', true, db, 'android_origin_01',
+  );
+  assert.equal(updated?.actionStatus, 'opened_intent');
+});
