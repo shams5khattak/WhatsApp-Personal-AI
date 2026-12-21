@@ -30,3 +30,16 @@ export function buildTrustedPersistedMemoryScope(
     memories: trustedMemories,
   };
 }
+
+
+/** A contact may enter memory extraction only with persisted owner trust and consent. */
+export function isEligibleForMemoryExtraction(
+  contact: ContactRecord & { id: string },
+  verifiedUid: string,
+  requestedContactId: string,
+): boolean {
+  return contact.id === requestedContactId &&
+    contact.ownerId === verifiedUid &&
+    contact.approved === true &&
+    contact.memoryEnabled === true;
+}
