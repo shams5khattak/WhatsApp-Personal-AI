@@ -132,7 +132,12 @@ export async function saveOwnedDevice(
     if (snapshot.exists && snapshot.data()?.status === 'revoked' && device.status !== 'revoked') {
       throw new Error('DEVICE_REVOKED');
     }
-    tx.set(ref, { ...device, ownerId: uid, updatedAt: FieldValue.serverTimestamp() });
+    tx.set(ref, {
+      ...device,
+      ownerId: uid,
+      createdAt: snapshot.data()?.createdAt ?? FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   });
 }
 
@@ -180,7 +185,12 @@ export async function consumePairingCodeAndSaveOwnedDevice(
       }
       tx.update(pairingRef, { used: true, usedAt: FieldValue.serverTimestamp() });
     }
-    tx.set(deviceRef, { ...device, ownerId: uid, updatedAt: FieldValue.serverTimestamp() });
+    tx.set(deviceRef, {
+      ...device,
+      ownerId: uid,
+      createdAt: deviceSnapshot.data()?.createdAt ?? FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
     return { ok: true };
   });
 }
