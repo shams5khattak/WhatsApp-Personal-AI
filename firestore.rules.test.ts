@@ -1421,6 +1421,32 @@ function run(): void {
     'ALLOWED',
   );
 
+  // Every provider list entry must be a bounded string from the approved free-provider registry.
+  const providerListBase = {
+    ownerId: 'userA',
+    theme: 'luxury_obsidian',
+    updatedAt: REQUEST_TIME,
+  };
+  for (const [field, invalidValue] of [
+    ['disabledProviders', ['gemini', 'xai-grok']],
+    ['disabledProviders', ['gemini', 42]],
+    ['disabledProviders', ['gemini', 'x'.repeat(33)]],
+    ['providerPriorityOrder', ['gemini', 'nvidia']],
+    ['providerPriorityOrder', ['gemini', null]],
+    ['providerPriorityOrder', ['gemini', 'x'.repeat(33)]],
+  ] as const) {
+    assert.equal(
+      evaluateDirtyDozenWrite({
+        collection: 'userSettings',
+        docId: 'userA',
+        auth: { uid: 'userA', emailVerified: true },
+        incoming: { ...providerListBase, [field]: invalidValue },
+      }),
+      'PERMISSION_DENIED',
+      `${field} must reject invalid entries at every index`,
+    );
+  }
+
   // Reject ghost API key secret, paid xai-grok or removed legacy providers, freeOnlyMode=false, or non-zero spend cap
   assert.equal(
     evaluateDirtyDozenWrite({
