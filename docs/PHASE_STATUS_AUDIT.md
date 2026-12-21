@@ -1,7 +1,7 @@
 # PHASE STATUS AUDIT — WHATSAPP PERSONAL AI (PHASES 1–10)
 **Audit date:** 2026-12-22  
 **Branch:** `deploy/vercel-compatibility-audit`  
-**Latest CI-verified source commit:** `a02cf0aa50712c50bda6b5c7962a5a958a4dba79`  
+**Latest CI-verified source commit:** `85198a0715b19c02db22b8c3ba4925f13cc56883`  
 **Canonical registry:** `src/data/phaseStatusRegistry.ts`  
 **Active feature phase:** Phase 9 security and acceptance work; Phase 10 remains pending.
 
@@ -25,6 +25,14 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - **Android:** [run 50889590531](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50889590531) — Android unit tests, `assembleDebug`, Firebase configuration validation, cleanup, APK artifact upload, test-report upload and build summary passed.
 - The Android workflow validated the supplied `GOOGLE_SERVICES_JSON_B64` against the configured Firebase project ID and package `com.whatsapppersonalai.companion`. This verifies CI configuration matching; it does not prove live sign-in or runtime behavior on a physical device.
 - APK artifact: `whatsapp-personal-ai-debug-apk`, CI generated the Debug APK and uploaded test reports/logs. The artifact has not been downloaded or released; successful assembly is not physical-device acceptance.
+
+### Latest provider-list validation and CI verification (2026-12-22)
+
+- Commit `85198a0715b19c02db22b8c3ba4925f13cc56883` fixes TypeScript validation in the provider-list test harness after adding bounded-list and free-provider allowlist regression cases.
+- **Backend/Web PR:** [run 50892908573](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50892908573) — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build and named Firestore database configuration all passed.
+- **Android PR:** [run 50892908521](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50892908521) — Windows Gradle wrapper validation, Android unit tests, Debug APK assembly and artifact uploads passed.
+- Uploaded Android Debug APK artifact: `whatsapp-personal-ai-debug-apk` (about 22.9 MB); test reports/logs artifact: `android-build-logs-and-test-reports`. Artifacts are available in Actions and have not been downloaded, installed or released.
+- This is CI verification only. Live Firebase authentication, Vercel environment configuration and physical Android acceptance remain open.
 
 ### Latest security regression verification (2026-12-22)
 
