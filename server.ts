@@ -3107,12 +3107,15 @@ export async function createApp(
             req.params.notificationId,
             actionStatus,
             typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
+            undefined,
+            deviceId,
           )
         : recordNotificationActionResult(
             authUser.uid,
             req.params.notificationId,
             actionStatus,
             typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
+            deviceId,
           );
     } catch (err) {
       if (err instanceof DeviceSecurityError) {
