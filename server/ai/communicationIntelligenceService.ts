@@ -1273,19 +1273,19 @@ export function applySmartReplyAction(params: {
 
   if (
     existing.status === 'sent_remote_input' ||
-    existing.status === 'opened_intent' ||
-    existing.status === 'rejected'
+    existing.status === 'rejected' ||
+    (existing.status === 'opened_intent' && action !== 'sent_remote_input')
   ) {
     throw new CommunicationIntelligenceError(
-      `Draft is already in terminal state "${existing.status}" and cannot be modified.`,
+      `Draft is already in terminal state "${existing.status}" for this action and cannot be modified.`,
       409,
       'DRAFT_TERMINAL_STATE',
     );
   }
 
   if (
-    (action === 'sent_remote_input' || action === 'opened_intent') &&
-    existing.status !== 'approved'
+    (action === 'sent_remote_input' && !['approved', 'opened_intent'].includes(existing.status)) ||
+    (action === 'opened_intent' && existing.status !== 'approved')
   ) {
     throw new CommunicationIntelligenceError(
       'The reply must be explicitly approved before dispatch or opening WhatsApp.',
