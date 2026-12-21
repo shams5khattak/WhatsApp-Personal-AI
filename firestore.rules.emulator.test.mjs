@@ -146,3 +146,56 @@ test('actual Firestore rules reject client approval and dispatch transitions fro
     }));
   }
 });
+
+
+test('actual Firestore rules only allow confirmed sender mappings to approved owner contacts', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  const contact = (approved) => ({
+    ownerId: 'userA',
+    displayName: approved ? 'Approved Contact' : 'Pending Contact',
+    contactType: 'personal',
+    approved,
+    memoryEnabled: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  await assertSucceeds(setDoc(doc(db, 'contacts/contact_approved'), contact(true)));
+  await assertSucceeds(setDoc(doc(db, 'contacts/contact_pending'), contact(false)));
+
+  const mapping = (contactId) => ({
+    ownerId: 'userA',
+    senderKey: 'ph_923001234567',
+    senderName: 'Unknown Sender',
+    phoneNumber: '+923001234567',
+    contactId,
+    status: 'confirmed',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  await assertFails(setDoc(
+    doc(db, 'contactMappings/mapping_to_pending_contact'),
+    mapping('contact_pending')
+  ));
+  await assertSucceeds(setDoc(
+    doc(db, 'contactMappings/mapping_to_approved_contact'),
+    mapping('contact_approved')
+  ));
+
+  const ignoredRef = doc(db, 'contactMappings/mapping_ignored_then_confirmed');
+  await assertSucceeds(setDoc(ignoredRef, {
+    ownerId: 'userA',
+    senderKey: 'ph_923009876543',
+    senderName: 'Another Unknown Sender',
+    phoneNumber: '+923009876543',
+    status: 'ignored',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(ignoredRef, {
+    contactId: 'contact_pending',
+    status: 'confirmed',
+    updatedAt: serverTimestamp()
+  }));
+});
