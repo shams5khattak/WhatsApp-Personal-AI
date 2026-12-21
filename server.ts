@@ -803,7 +803,10 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
       res.status(err.statusCode).json({ error: err.message, code: err.code });
       return;
     }
-    res.status(401).json({ error: 'Authentication failed.', code: 'AUTH_REQUIRED' });
+    res.status(503).json({
+      error: 'Authentication or device security checks are temporarily unavailable. Please retry.',
+      code: 'SECURITY_CHECK_UNAVAILABLE',
+    });
   }
 };
 
