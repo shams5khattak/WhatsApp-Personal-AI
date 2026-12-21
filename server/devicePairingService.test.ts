@@ -115,3 +115,18 @@ test('companion-only operations require a registered active Android device', () 
       error.code === 'DEVICE_REVOKED' && error.statusCode === 403,
   );
 });
+
+
+test('notification action results are restricted to the originating Android device', () => {
+  const uid = 'notification-device-binding-test';
+  const { ingestWhatsAppNotifications, recordNotificationActionResult } = require('./devicePairingService.ts') as typeof import('./devicePairingService.ts');
+  registerOrUpdateUserDevice(uid, { deviceId: 'android_origin_01', deviceName: 'Origin', platform: 'android' });
+  const ingested = ingestWhatsAppNotifications(uid, 'android_origin_01', [{
+    packageName: 'com.whatsapp', senderName: 'Test Sender', messageText: 'Hello',
+    dedupKey: 'device-bound-key-01',
+  }]);
+  const eventId = ingested.accepted[0]?.id;
+  assert.ok(eventId);
+  assert.equal(recordNotificationActionResult(uid, eventId, 'opened_intent', true, 'android_other_02'), null);
+  assert.equal(recordNotificationActionResult(uid, eventId, 'opened_intent', true, 'android_origin_01')?.actionStatus, 'opened_intent');
+});
