@@ -1,7 +1,7 @@
 # PHASE STATUS AUDIT — WHATSAPP PERSONAL AI (PHASES 1–10)
 **Audit date:** 2026-12-22  
 **Branch:** `deploy/vercel-compatibility-audit`  
-**Latest CI-verified source commit:** `1ddd6f391fb76ceaa580628449fbbc725f6b18b7`  
+**Latest CI-verified source commit:** `967aa8f19da05b4e8f8565b23381b33a72b01a5c`  
 **Canonical registry:** `src/data/phaseStatusRegistry.ts`  
 **Active feature phase:** Phase 9 security and acceptance work; Phase 10 remains pending.
 
@@ -18,12 +18,19 @@
 
 ## Latest exact-commit CI verification
 
-Both workflows completed successfully for commit `1ddd6f391fb76ceaa580628449fbbc725f6b18b7`.
+Both workflows completed successfully for the security-fix commit `967aa8f19da05b4e8f8565b23381b33a72b01a5c`.
 
-- **Backend/Web:** [run 50884424099](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50872144576) — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build and named Firestore database configuration passed.
-- **Android:** [run 50884424063](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50872144428) — `testDebugUnitTest`, `assembleDebug`, Firebase resource diagnostics, temporary-config cleanup, APK artifact upload, test-report upload and build summary passed.
+- **Backend/Web Push:** [run 50886433490](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50886433490) — actual Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build and named Firestore database configuration passed.
+- **Backend/Web PR:** [run 50886442097](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50886442097) — the same verification steps passed.
+- **Android:** [run 50886442141](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50886442141) — Android unit tests, `assembleDebug`, Firebase configuration validation, cleanup, APK artifact upload, test-report upload and build summary passed.
 - The Android workflow validated the supplied `GOOGLE_SERVICES_JSON_B64` against the configured Firebase project ID and package `com.whatsapppersonalai.companion`. This verifies CI configuration matching; it does not prove live sign-in or runtime behavior on a physical device.
 - APK artifact: `whatsapp-personal-ai-debug-apk`, CI generated the Debug APK and uploaded test reports/logs. The artifact has not been downloaded or released; successful assembly is not physical-device acceptance.
+
+### Latest security regression verification (2026-12-22)
+
+- Commit `967aa8f19da05b4e8f8565b23381b33a72b01a5c` extracts trusted persisted contact/memory filtering into `server/ai/validatedMemoryScope.ts` and adds focused regression coverage.
+- The consent-disabled fixture uses a unique contact ID; this fixes the test fixture collision and does not weaken authorization checks.
+- Both backend CI workflows and Android CI passed (run IDs listed above). This remains CI evidence only; live authenticated acceptance and physical-device behavior are not claimed.
 
 ## Production gates still open
 
