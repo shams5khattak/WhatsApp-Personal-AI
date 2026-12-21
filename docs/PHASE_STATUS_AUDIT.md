@@ -1,7 +1,7 @@
 # PHASE STATUS AUDIT — WHATSAPP PERSONAL AI (PHASES 1–10)
 **Audit date:** 2026-12-22  
 **Branch:** `deploy/vercel-compatibility-audit`  
-**Latest CI-verified source commit:** `85198a0715b19c02db22b8c3ba4925f13cc56883`  
+**Latest CI-verified source commit:** `ed19f62e608384f336bd648b1a14afe7d3533143`  
 **Canonical registry:** `src/data/phaseStatusRegistry.ts`  
 **Active feature phase:** Phase 9 security and acceptance work; Phase 10 remains pending.
 
@@ -59,3 +59,14 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - WhatsApp reply dispatch remains explicit-approval-gated; opening WhatsApp is not proof of sending or delivery.
 - Android WorkManager is best-effort (minimum periodic interval 15 minutes); it is not an exact-time or always-on cloud scheduler.
 - A successful CI APK build is not, by itself, production release approval.
+
+
+### Latest persisted-consent security fix (2026-12-22)
+
+- Commit `ed19f62e608384f336bd648b1a14afe7d3533143` hardens `POST /api/memories/extract`: the server now resolves the canonical contact from the authenticated owner's Firestore `contacts` collection and requires persisted `approved === true` and `memoryEnabled === true`. Client-supplied approval/consent flags are not authoritative; missing, foreign-owner, or consent-disabled contacts are rejected with HTTP 403.
+- Existing contact memories used for duplicate/conflict detection are loaded from the authenticated owner's persisted `contactMemories` collection, filtered by the canonical contact ID, rather than trusting the request's `existingMemories` array.
+- Focused regression tests cover approved + consent-enabled success and rejection of unapproved, consent-disabled, foreign-owner, and mismatched-contact cases.
+- **Backend/Web PR:** [run 50895979885](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50895979885) — passed.
+- **Android PR:** [run 50895980054](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50895980054) — passed, including Windows Android unit tests and Debug APK assembly.
+- Android Actions artifacts: `whatsapp-personal-ai-debug-apk` (22,884,160 bytes) and `android-build-logs-and-test-reports` (22,811 bytes); artifacts are uploaded, not downloaded, installed, or released.
+- These CI results do not close live Firebase authentication, Vercel deployment configuration, or physical-device Phase 9 acceptance.
