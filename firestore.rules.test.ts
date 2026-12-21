@@ -115,7 +115,7 @@ function evaluateDirtyDozenWrite(params: {
       'cloudflare',
       'openrouter',
     ]);
-    const isBoundedStringList = (value: unknown): boolean =>
+    const isBoundedStringList = (value: unknown): value is string[] =>
       Array.isArray(value) &&
       value.length <= 5 &&
       value.every((item) => typeof item === 'string' && item.length >= 1 && item.length <= 32);
