@@ -1124,7 +1124,9 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
-        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid;
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.memoryEnabled == true;
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(memoryId)
         && isValidContactMemory(incoming())
