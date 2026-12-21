@@ -226,7 +226,8 @@ service cloud.firestore {
           'pairedAt',
           'revokedAt',
           'lastSeenAt',
-          'createdAt'
+          'createdAt',
+          'updatedAt'
         ])
         && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
         && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 80
