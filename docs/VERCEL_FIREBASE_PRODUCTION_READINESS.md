@@ -148,3 +148,15 @@ npx firebase emulators:exec --only firestore --project demo-whatsapp-personal-ai
 ```
 
 The emulator suite, backend tests, TypeScript validation, production web build, and named-database configuration check passed together on commit 36a70865 in [Backend and Web Verification run 50603385366](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50603385366). This is CI verification against the checked-in rules, not a substitute for testing the deployed Firebase project and real authenticated accounts.
+
+
+## Latest CI verification — security-check error handling
+
+Commit `929d1aef1f7d81ba4eae402847caff0c777ab688` updates the authenticated security middleware's unexpected-error response. Explicit invalid-token and revoked-device errors retain their specific status codes; unexpected failures while checking authentication/device security now return HTTP 503 with `SECURITY_CHECK_UNAVAILABLE`, rather than incorrectly presenting a temporary infrastructure failure as an invalid login.
+
+The latest CI runs for this commit completed successfully:
+- Backend/Web push verification, including Firestore Emulator security tests, backend tests, TypeScript validation, production web build, and named Firestore configuration: [run 50615425274](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50615425274).
+- Backend/Web pull-request verification: [run 50615428526](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50615428526).
+- Android Companion CI, including unit tests, Debug APK assembly, and artifact upload: [run 50615428594](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50615428594).
+
+These are CI results only. They do not verify a live Vercel/Firebase deployment or real-device WhatsApp behavior. The Debug APK remains an Actions artifact and has not been downloaded or released. PR #1 remains Draft and unmerged.
