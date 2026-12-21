@@ -70,7 +70,9 @@ class WhatsAppNotificationListenerService : NotificationListenerService() {
                 LiveReplyActionRegistry.clearAll()
             } catch (_: Exception) {
                 // Offline or transient network error: buffer notification safely (never auto-reply)
-                cache.enqueuePendingNotification(uid, event)
+                FirebaseAuth.getInstance().currentUser?.uid?.let { currentUid ->
+                    cache.enqueuePendingNotification(currentUid, event)
+                }
             }
         }
     }
