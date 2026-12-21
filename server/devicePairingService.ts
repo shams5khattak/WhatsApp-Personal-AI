@@ -587,10 +587,12 @@ export function recordNotificationActionResult(
   notificationId: string,
   actionStatus: NotificationActionStatus,
   remoteInputAvailable?: boolean,
+  expectedDeviceId?: string,
 ): WhatsAppNotificationEvent | null {
   const store = getStore(uid);
   const idx = store.notifications.findIndex((n) => n.id === notificationId);
   if (idx === -1) return null;
+  if (expectedDeviceId && store.notifications[idx]?.deviceId !== expectedDeviceId) return null;
   const updated: WhatsAppNotificationEvent = {
     ...store.notifications[idx],
     actionStatus,
