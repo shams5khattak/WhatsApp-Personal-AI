@@ -332,12 +332,12 @@ function evaluateDirtyDozenWrite(params: {
   }
 
   if (collection === 'devices') {
+    // New device registration is performed only by the trusted backend after pairing validation.
+    if (!existing) return 'PERMISSION_DENIED';
     if (incoming.platform !== 'web' && incoming.platform !== 'android') return 'PERMISSION_DENIED';
     if (incoming.status !== 'active' && incoming.status !== 'revoked') return 'PERMISSION_DENIED';
-    if (!existing && incoming.status !== 'active') return 'PERMISSION_DENIED';
-    if (existing && existing.status === 'revoked') return 'PERMISSION_DENIED';
+    if (existing.status === 'revoked') return 'PERMISSION_DENIED';
     if (incoming.lastSeenAt !== REQUEST_TIME) return 'PERMISSION_DENIED';
-    if (!existing && incoming.createdAt !== REQUEST_TIME) return 'PERMISSION_DENIED';
     return 'ALLOWED';
   }
 
@@ -969,6 +969,24 @@ function run(): void {
     ['and_revoked_1', { ownerId: 'userA', status: 'revoked' }],
     ['and_userB_1', { ownerId: 'userB', status: 'active' }],
   ]);
+
+  // Client cannot create an active Android device without server-side pairing validation.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'devices',
+      docId: 'and_forged_1',
+      auth: { uid: 'userA', emailVerified: true },
+      incoming: {
+        ownerId: 'userA',
+        deviceName: 'Forged Android',
+        platform: 'android',
+        status: 'active',
+        createdAt: REQUEST_TIME,
+        lastSeenAt: REQUEST_TIME,
+      },
+    }),
+    'PERMISSION_DENIED',
+  );
 
   // Revoked device cannot reactivate
   assert.equal(
