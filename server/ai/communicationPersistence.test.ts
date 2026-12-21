@@ -285,7 +285,18 @@ test('smart reply dispatch is blocked until explicit approval is persisted', () 
 test('opening WhatsApp does not count as sent, but later RemoteInput dispatch confirms the reply', () => {
   const uid = 'communication-opened-then-sent-test';
   resetCommunicationIntelligenceStoreForTests(uid);
-  const draft = createTestApprovalDraft(uid, 'event_opened_then_sent');
+  const eventId = 'event_opened_then_sent';
+  hydrateCommunicationStoreFromClient({
+    uid,
+    events: [{
+      id: eventId,
+      ownerId: uid,
+      dedupKey: 'opened_then_sent_dedup',
+      receivedAt: new Date().toISOString(),
+      responseStatus: 'needs_response',
+    }],
+  });
+  const draft = createTestApprovalDraft(uid, eventId);
 
   applySmartReplyAction({ uid, draftId: draft.id, action: 'approve' });
   const opened = applySmartReplyAction({ uid, draftId: draft.id, action: 'opened_intent' });
