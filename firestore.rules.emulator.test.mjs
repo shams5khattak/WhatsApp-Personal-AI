@@ -227,3 +227,44 @@ test('actual Firestore rules reject new contact memories after contact approval 
     updatedAt: serverTimestamp()
   }));
 });
+
+
+test('actual Firestore rules reject updating existing contact memories after contact approval is revoked', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, 'contacts/contact_revoked_update'), {
+      ownerId: 'userA',
+      displayName: 'Revoked Existing Contact',
+      contactType: 'personal',
+      approved: true,
+      memoryEnabled: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    await setDoc(doc(adminDb, 'contactMemories/memory_before_revocation'), {
+      ownerId: 'userA',
+      contactId: 'contact_revoked_update',
+      category: 'communication_preferences',
+      memoryTitle: 'Preferred language',
+      memoryContent: 'Prefers Roman Urdu.',
+      sourceEventIds: ['event_001'],
+      confidence: 0.9,
+      importance: 'medium',
+      status: 'proposed',
+      userApproved: false,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    await updateDoc(doc(adminDb, 'contacts/contact_revoked_update'), {
+      approved: false,
+      memoryEnabled: false,
+      updatedAt: new Date()
+    });
+  });
+
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertFails(updateDoc(doc(db, 'contactMemories/memory_before_revocation'), {
+    memoryContent: 'Updated after approval was revoked.',
+    updatedAt: serverTimestamp()
+  }));
+});
