@@ -281,6 +281,30 @@ test('smart reply dispatch is blocked until explicit approval is persisted', () 
   resetCommunicationIntelligenceStoreForTests(uid);
 });
 
+
+test('opening WhatsApp does not count as sent, but later RemoteInput dispatch confirms the reply', () => {
+  const uid = 'communication-opened-then-sent-test';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  const draft = createTestApprovalDraft(uid, 'event_opened_then_sent');
+
+  applySmartReplyAction({ uid, draftId: draft.id, action: 'approve' });
+  const opened = applySmartReplyAction({ uid, draftId: draft.id, action: 'opened_intent' });
+  assert.equal(opened.draft.status, 'opened_intent');
+  assert.notEqual(opened.event?.responseStatus, 'responded');
+
+  const sent = applySmartReplyAction({ uid, draftId: draft.id, action: 'sent_remote_input' });
+  assert.equal(sent.draft.status, 'sent_remote_input');
+  assert.equal(sent.event?.responseStatus, 'responded');
+
+  assert.throws(
+    () => applySmartReplyAction({ uid, draftId: draft.id, action: 'save' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as Error & { code?: string }).code === 'DRAFT_TERMINAL_STATE',
+  );
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
 test('smart reply drafts cannot be approved or dispatched by another user', () => {
   const ownerUid = 'communication-reply-owner-test';
   const otherUid = 'communication-reply-other-user';
