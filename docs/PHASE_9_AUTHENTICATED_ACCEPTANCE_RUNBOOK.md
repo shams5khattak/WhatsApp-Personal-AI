@@ -45,9 +45,9 @@ This runbook defines the acceptance evidence required before Phase 9 can be mark
 
 ## Current execution record
 
-- Automated Backend Push CI `50889582702` for commit `a02cf0aa`: passed.
-- Automated Backend PR CI `50889589601` for commit `a02cf0aa`: passed.
-- Automated Android Windows CI `50889590531` for commit `a02cf0aa`: passed, including unit tests, Debug APK assembly, and artifact uploads.
+- Automated Backend PR CI [run `50892908573`](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50892908573) for commit `85198a0715b19c02db22b8c3ba4925f13cc56883`: passed, including actual Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build, and named Firestore database configuration.
+- Automated Android Windows PR CI [run `50892908521`](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50892908521) for the same commit: passed, including Gradle wrapper validation, Android unit tests, Debug APK assembly, and APK/test-report artifact uploads.
+- Firestore provider-list regression tests reject unsupported providers (including `xai-grok` and `nvidia`), non-string values, and overlong provider IDs in both `disabledProviders` and `providerPriorityOrder`.
 - Regression coverage verifies that one paired Android device cannot update the action state of a notification originating from another paired device.
 - Live authenticated Web/Firebase acceptance: **not yet executed/verified**.
 - Physical Android WhatsApp notification and RemoteInput acceptance: **not yet executed/verified**.
