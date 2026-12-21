@@ -277,6 +277,8 @@ test('atomic pairing registration saves the device and consumes the code togethe
   const result = await consumePairingCodeAndSaveOwnedDevice(uid, device, code, firestore);
   assert.deepEqual(result, { ok: true });
   assert.equal(records.get('devices/android_atomic_01')?.ownerId, uid);
+  assert.ok(records.get('devices/android_atomic_01')?.createdAt, 'new device records must include createdAt for Firestore client rules');
+  assert.ok(records.get('devices/android_atomic_01')?.updatedAt, 'new device records must include updatedAt');
   assert.equal(records.get(`devicePairingCodes/${awaitlessSha256('ABCD2345')}`)?.used, true);
 });
 
