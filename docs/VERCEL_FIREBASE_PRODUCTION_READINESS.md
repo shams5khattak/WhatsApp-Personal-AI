@@ -160,3 +160,19 @@ The latest CI runs for this commit completed successfully:
 - Android Companion CI, including unit tests, Debug APK assembly, and artifact upload: [run 50615428594](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50615428594).
 
 These are CI results only. They do not verify a live Vercel/Firebase deployment or real-device WhatsApp behavior. The Debug APK remains an Actions artifact and has not been downloaded or released. PR #1 remains Draft and unmerged.
+
+
+## Android Firebase runtime configuration gate
+
+The Android application initializes Firebase from Google Services-generated string resources during application startup. A successful Kotlin compile alone does not prove Firebase is configured: without the matching `google-services.json`, the app will fail its startup configuration checks and Firebase Authentication / Firestore will not work.
+
+Before distributing an Android APK:
+
+- Register the Android application ID `com.whatsapppersonalai.companion` as an Android app in the same Firebase project configured by `firebase-applet-config.json`.
+- Download that app's matching `google-services.json`; do not use the example template.
+- For GitHub Actions builds, store its base64-encoded contents in the repository Actions secret `GOOGLE_SERVICES_JSON_B64`. The workflow writes it only during the build and removes the temporary file afterward. The secret is optional for compile-only CI, but it is mandatory for a runnable Firebase-connected APK.
+- Verify the intended Firebase Authentication providers (Email/Password and/or Google) are enabled in the Firebase console and test sign-in with a dedicated test account.
+- Confirm the Android app's Firebase project ID matches the backend's configured `projectId`, and that the server-side `FIREBASE_SERVICE_ACCOUNT_JSON` belongs to that same project and can access the configured named Firestore database.
+- Test a clean install, registration/sign-in, token refresh, pairing, notification ingestion, and sign-out on a real device before release.
+
+Do not commit `google-services.json` or service-account credentials. A CI-produced APK without the matching Firebase configuration is not a release candidate.
