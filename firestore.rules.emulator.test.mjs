@@ -61,6 +61,18 @@ after(async () => {
   await testEnv?.cleanup();
 });
 
+test('actual Firestore rules reject client-created active Android devices without server pairing', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertFails(setDoc(doc(db, 'devices/android_forged_1'), {
+    ownerId: 'userA',
+    deviceName: 'Forged Android',
+    platform: 'android',
+    status: 'active',
+    lastSeenAt: serverTimestamp(),
+    createdAt: serverTimestamp()
+  }));
+});
+
 test('actual Firestore rules allow an owner to create a valid communication event', async () => {
   const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
   await assertSucceeds(setDoc(doc(db, 'communicationEvents/event_001'), eventData('userA')));
