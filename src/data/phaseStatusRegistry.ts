@@ -101,7 +101,7 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
     backendStatus: 'Tested',
     androidStatus: 'Implemented',
     verificationScope:
-      'Web/Backend + Cloud TTS Runtime Tested; Android Kotlin Static Inspection (GitHub Actions CI for APK)',
+      'Web/Backend + Cloud TTS Runtime Tested; Android Windows CI Build + JUnit4 Unit Tests Passed; Real-Device Runtime Not Yet Verified',
     summary:
       'Kotlin + Jetpack Compose companion with single-use pairing codes, device revocation, WhatsApp-only NotificationListenerService, RemoteInput reply, and Gemini Cloud Urdu TTS.',
     deliverables: [
