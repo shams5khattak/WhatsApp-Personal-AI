@@ -105,6 +105,7 @@ import {
 import {
   assertDeviceNotRevoked,
   assertDeviceRegistrationCapacity,
+  assertRegisteredAndroidDevice as assertRegisteredAndroidDeviceInMemory,
   clearUserNotifications,
   computeCompanionStatus,
   DeviceSecurityError,
@@ -822,8 +823,8 @@ async function assertRegisteredAndroidDevice(uid: string, deviceId: string): Pro
       device = persisted as Record<string, unknown>;
     }
   } else {
-    const registered = getUserDevicesList(uid).find((item) => item.id === deviceId);
-    if (registered) device = registered as unknown as Record<string, unknown>;
+    assertRegisteredAndroidDeviceInMemory(uid, deviceId);
+    return;
   }
 
   if (!device) {
