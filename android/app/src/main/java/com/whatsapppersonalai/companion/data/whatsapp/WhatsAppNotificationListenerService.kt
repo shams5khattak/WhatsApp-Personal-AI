@@ -47,7 +47,6 @@ class WhatsAppNotificationListenerService : NotificationListenerService() {
         if (!vault.isPaired() || vault.isDeviceRevoked()) return
         if (!vault.isListenerOptInEnabled() || vault.isEmergencyPauseCached()) return
 
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val extracted = WhatsAppNotificationParser.extractFromStatusBarNotification(sbn) ?: return
         val (event, capability) = extracted
 
