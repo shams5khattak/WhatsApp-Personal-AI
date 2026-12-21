@@ -1134,6 +1134,10 @@ service cloud.firestore {
         && incoming().contactId == existing().contactId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.memoryEnabled == true
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'category',
