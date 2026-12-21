@@ -1029,12 +1029,9 @@ service cloud.firestore {
     match /devices/{deviceId} {
       allow get: if isValidId(deviceId) && isVerifiedUser() && (resource == null || existing().ownerId == request.auth.uid);
       allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
-      allow create: if isVerifiedUser()
-        && isValidId(deviceId)
-        && isValidDeviceRecord(incoming())
-        && incoming().status == 'active'
-        && incoming().createdAt == request.time
-        && incoming().lastSeenAt == request.time;
+      // Device registration is server-only: Admin SDK writes bypass rules after pairing-code validation.
+      // Client-created active Android records would bypass the single-use pairing-code gate.
+      allow create: if false;
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(deviceId)
         && isValidDeviceRecord(incoming())
