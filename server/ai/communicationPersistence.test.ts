@@ -301,3 +301,124 @@ test('smart reply drafts cannot be approved or dispatched by another user', () =
   resetCommunicationIntelligenceStoreForTests(ownerUid);
   resetCommunicationIntelligenceStoreForTests(otherUid);
 });
+
+
+test('ignored sender mappings stay unknown and cannot be auto-matched by an approved phone contact', () => {
+  const uid = 'communication-ignored-sender-test';
+  const now = new Date().toISOString();
+  const contact = {
+    id: 'approved_contact_ignored_test',
+    ownerId: uid,
+    displayName: 'Approved Contact',
+    contactType: 'personal' as const,
+    phoneNumber: '+923001234567',
+    approved: true,
+    memoryEnabled: true,
+    lastInteractionAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const event = {
+    id: 'event_ignored_sender_001',
+    ownerId: uid,
+    dedupKey: 'ignored_sender_dedup_001',
+    receivedAt: now,
+    senderName: 'Unwanted Sender',
+    senderPhone: '+923001234567',
+    matchedContactId: contact.id,
+    matchedContactName: contact.displayName,
+    matchingConfidence: 0.96,
+    mappingConfirmed: false,
+    requiresConfirmation: true,
+  };
+
+  resetCommunicationIntelligenceStoreForTests(uid);
+  hydrateCommunicationStoreFromClient({ uid, events: [event] });
+
+  const ignored = mapUnknownSenderToContact({
+    uid,
+    senderName: event.senderName,
+    senderPhone: event.senderPhone,
+    status: 'ignored',
+    contacts: [contact],
+  });
+  assert.equal(ignored.mapping.status, 'ignored');
+  assert.equal(ignored.mapping.contactId, null);
+  assert.equal(ignored.updatedEventsCount, 1);
+  assert.equal(ignored.updatedEvents[0]?.matchedContactId, null);
+  assert.equal(ignored.updatedEvents[0]?.matchedContactName, null);
+  assert.equal(ignored.updatedEvents[0]?.requiresConfirmation, false);
+
+  const senderKey = ignored.mapping.senderKey;
+  const match = matchSenderToContact({
+    uid,
+    senderName: event.senderName,
+    senderPhone: event.senderPhone,
+    contacts: [contact],
+    mappings: new Map([[senderKey, ignored.mapping]]),
+  });
+  assert.equal(match.matchedContactId, null);
+  assert.equal(match.mappingConfirmed, true);
+  assert.equal(match.matchingConfidence, 0);
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+test('contact mapping cannot update another owner event with a colliding sender key', () => {
+  const uid = 'communication-mapping-owner-isolation-test';
+  const otherUid = 'communication-mapping-foreign-owner-test';
+  const now = new Date().toISOString();
+  const contact = {
+    id: 'owner_contact_001',
+    ownerId: uid,
+    displayName: 'Owner Contact',
+    contactType: 'personal' as const,
+    phoneNumber: '+923001234567',
+    approved: true,
+    memoryEnabled: true,
+    lastInteractionAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  resetCommunicationIntelligenceStoreForTests(uid);
+  hydrateCommunicationStoreFromClient({
+    uid,
+    events: [{
+      id: 'owner_event_001',
+      ownerId: uid,
+      dedupKey: 'owner_dedup_001',
+      receivedAt: now,
+      senderName: 'Shared Sender',
+      senderPhone: '+923001234567',
+      matchedContactId: null,
+      matchedContactName: null,
+    }],
+  });
+  resetCommunicationIntelligenceStoreForTests(otherUid);
+  hydrateCommunicationStoreFromClient({
+    uid: otherUid,
+    events: [{
+      id: 'foreign_event_001',
+      ownerId: otherUid,
+      dedupKey: 'foreign_dedup_001',
+      receivedAt: now,
+      senderName: 'Shared Sender',
+      senderPhone: '+923001234567',
+      matchedContactId: null,
+      matchedContactName: null,
+    }],
+  });
+
+  const outcome = mapUnknownSenderToContact({
+    uid,
+    senderName: 'Shared Sender',
+    senderPhone: '+923001234567',
+    contactId: contact.id,
+    status: 'confirmed',
+    contacts: [contact],
+  });
+  assert.equal(outcome.updatedEventsCount, 1);
+  assert.equal(outcome.updatedEvents[0]?.ownerId, uid);
+  assert.equal(listCommunicationEvents({ uid: otherUid }).events[0]?.matchedContactId, null);
+  resetCommunicationIntelligenceStoreForTests(uid);
+  resetCommunicationIntelligenceStoreForTests(otherUid);
+});
