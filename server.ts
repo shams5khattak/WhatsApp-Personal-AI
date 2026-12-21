@@ -2620,7 +2620,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/memories/validate', requireVerifiedAuth, (req, res) => {
+  app.post('/api/memories/validate', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2661,14 +2661,34 @@ export async function createApp(
       }
 
       const editingId = typeof body.editingMemoryId === 'string' ? body.editingMemoryId.trim() : '';
-      const rawMemories = Array.isArray(body.existingMemories)
-        ? body.existingMemories.slice(0, 300)
-        : [];
       const existingMemories: ContactMemoryRecord[] = [];
-      for (const item of rawMemories) {
-        const clean = sanitizeIncomingMemory(item, authUser.uid);
-        if (clean && clean.contactId === contactId && clean.id !== editingId) {
-          existingMemories.push(clean);
+      if (process.env.VERCEL === '1') {
+        const contact = await getOwnedDocument<ContactRecord>(authUser.uid, 'contacts', contactId);
+        if (!contact || !isEligibleForMemoryExtraction(contact, authUser.uid, contactId)) {
+          res.status(403).json({
+            valid: false,
+            error: 'Contact approval and memory consent must both be enabled in the saved contact record.',
+            code: 'CONTACT_MEMORY_CONSENT_REQUIRED',
+          });
+          return;
+        }
+        const persistedMemories = await listOwnedDocuments<ContactMemoryRecord>(
+          authUser.uid,
+          'contactMemories',
+          400,
+        );
+        existingMemories.push(
+          ...persistedMemories.filter((memory) => memory.contactId === contactId && memory.id !== editingId),
+        );
+      } else {
+        const rawMemories = Array.isArray(body.existingMemories)
+          ? body.existingMemories.slice(0, 300)
+          : [];
+        for (const item of rawMemories) {
+          const clean = sanitizeIncomingMemory(item, authUser.uid);
+          if (clean && clean.contactId === contactId && clean.id !== editingId) {
+            existingMemories.push(clean);
+          }
         }
       }
 
@@ -2692,7 +2712,7 @@ export async function createApp(
     }
   });
 
-  app.post('/api/memories/search', requireVerifiedAuth, (req, res) => {
+  app.post('/api/memories/search', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
@@ -2706,11 +2726,28 @@ export async function createApp(
         return;
       }
 
-      const rawMemories = Array.isArray(body.memories) ? body.memories.slice(0, 400) : [];
       const memories: ContactMemoryRecord[] = [];
-      for (const item of rawMemories) {
-        const clean = sanitizeIncomingMemory(item, authUser.uid);
-        if (clean) memories.push(clean);
+      if (process.env.VERCEL === '1') {
+        const contact = await getOwnedDocument<ContactRecord>(authUser.uid, 'contacts', contactId);
+        if (!contact || !isEligibleForMemoryExtraction(contact, authUser.uid, contactId)) {
+          res.status(403).json({
+            error: 'Contact approval and memory consent must both be enabled in the saved contact record.',
+            code: 'CONTACT_MEMORY_CONSENT_REQUIRED',
+          });
+          return;
+        }
+        const persistedMemories = await listOwnedDocuments<ContactMemoryRecord>(
+          authUser.uid,
+          'contactMemories',
+          400,
+        );
+        memories.push(...persistedMemories.filter((memory) => memory.contactId === contactId));
+      } else {
+        const rawMemories = Array.isArray(body.memories) ? body.memories.slice(0, 400) : [];
+        for (const item of rawMemories) {
+          const clean = sanitizeIncomingMemory(item, authUser.uid);
+          if (clean) memories.push(clean);
+        }
       }
 
       const query = typeof body.query === 'string' ? body.query.slice(0, 140) : '';
