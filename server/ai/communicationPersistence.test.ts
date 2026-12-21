@@ -422,3 +422,94 @@ test('contact mapping cannot update another owner event with a colliding sender 
   resetCommunicationIntelligenceStoreForTests(uid);
   resetCommunicationIntelligenceStoreForTests(otherUid);
 });
+
+test('rejected smart replies are terminal and cannot be dispatched later', () => {
+  const uid = 'communication-reply-rejection-test';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  const draft = createTestApprovalDraft(uid, 'event_reply_rejection');
+
+  const rejected = applySmartReplyAction({
+    uid,
+    draftId: draft.id,
+    action: 'reject',
+  });
+  assert.equal(rejected.draft.status, 'rejected');
+
+  for (const action of ['approve', 'sent_remote_input', 'opened_intent'] as const) {
+    assert.throws(
+      () => applySmartReplyAction({ uid, draftId: draft.id, action }),
+      (error: unknown) =>
+        error instanceof Error &&
+        (error as Error & { code?: string }).code === 'DRAFT_TERMINAL_STATE',
+    );
+  }
+  assert.equal(listCommunicationEvents({ uid }).drafts[0]?.status, 'rejected');
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+test('opening WhatsApp after approval is not recorded as a sent response', () => {
+  const uid = 'communication-opened-not-sent-test';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  const eventId = 'event_opened_not_sent';
+  const event = {
+    id: eventId,
+    ownerId: uid,
+    dedupKey: 'opened_not_sent_dedup',
+    receivedAt: new Date().toISOString(),
+    responseStatus: 'needs_response',
+  };
+  hydrateCommunicationStoreFromClient({ uid, events: [event] });
+  const draft = createTestApprovalDraft(uid, eventId);
+
+  applySmartReplyAction({ uid, draftId: draft.id, action: 'approve' });
+  const opened = applySmartReplyAction({ uid, draftId: draft.id, action: 'opened_intent' });
+
+  assert.equal(opened.draft.status, 'opened_intent');
+  assert.equal(opened.event?.responseStatus, 'draft_prepared');
+  assert.notEqual(opened.event?.responseStatus, 'responded');
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
+test('revoked contacts cannot be resolved through a previously confirmed sender mapping', () => {
+  const uid = 'communication-revoked-contact-mapping-test';
+  const now = new Date().toISOString();
+  const approvedContact = {
+    id: 'revoked_contact_001',
+    ownerId: uid,
+    displayName: 'Previously Approved Contact',
+    contactType: 'personal' as const,
+    phoneNumber: '+923001234567',
+    approved: true,
+    memoryEnabled: true,
+    lastInteractionAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const senderKey = 'ph_923001234567';
+  const mapping = {
+    id: 'mapping_revoked_contact_001',
+    ownerId: uid,
+    senderKey,
+    senderName: 'Unknown Sender',
+    phoneNumber: approvedContact.phoneNumber,
+    contactId: approvedContact.id,
+    status: 'confirmed' as const,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const revokedContact = { ...approvedContact, approved: false };
+
+  const result = matchSenderToContact({
+    uid,
+    senderName: 'Unknown Sender',
+    senderPhone: approvedContact.phoneNumber,
+    contacts: [revokedContact],
+    mappings: new Map([[senderKey, mapping]]),
+  });
+
+  assert.equal(result.matchedContactId, null);
+  assert.equal(result.matchedContactName, null);
+  assert.equal(result.mappingConfirmed, false);
+  assert.equal(result.matchingConfidence, 0);
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
