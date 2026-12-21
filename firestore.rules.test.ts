@@ -115,6 +115,10 @@ function evaluateDirtyDozenWrite(params: {
       'cloudflare',
       'openrouter',
     ]);
+    const isBoundedStringList = (value: unknown): boolean =>
+      Array.isArray(value) &&
+      value.length <= 5 &&
+      value.every((item) => typeof item === 'string' && item.length >= 1 && item.length <= 32);
     for (const k of Object.keys(incoming)) {
       if (!allowed.has(k)) return 'PERMISSION_DENIED';
     }
@@ -168,14 +172,24 @@ function evaluateDirtyDozenWrite(params: {
     }
     if (
       incoming.disabledProviders !== undefined &&
-      (!Array.isArray(incoming.disabledProviders) || incoming.disabledProviders.length > 5)
+      !isBoundedStringList(incoming.disabledProviders)
     ) {
+      return 'PERMISSION_DENIED';
+    }
+    if (incoming.disabledProviders !== undefined && incoming.disabledProviders.some(
+      (item) => !allowedProviders.has(String(item)),
+    )) {
       return 'PERMISSION_DENIED';
     }
     if (
       incoming.providerPriorityOrder !== undefined &&
-      (!Array.isArray(incoming.providerPriorityOrder) || incoming.providerPriorityOrder.length > 5)
+      !isBoundedStringList(incoming.providerPriorityOrder)
     ) {
+      return 'PERMISSION_DENIED';
+    }
+    if (incoming.providerPriorityOrder !== undefined && incoming.providerPriorityOrder.some(
+      (item) => !allowedProviders.has(String(item)),
+    )) {
       return 'PERMISSION_DENIED';
     }
     if (
