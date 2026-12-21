@@ -59,16 +59,30 @@ jobs:
           .\gradlew.bat --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Decode optional Firebase google-services.json secret (never echoed)
+      - name: Decode and validate optional Firebase Android configuration (never echoed)
+        id: firebase_config
         shell: pwsh
         env:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           if ($env:GOOGLE_SERVICES_JSON_B64) {
             [IO.File]::WriteAllBytes("app/google-services.json", [Convert]::FromBase64String($env:GOOGLE_SERVICES_JSON_B64))
-            Write-Host "Firebase configuration created successfully."
+            $androidConfig = Get-Content "app/google-services.json" -Raw | ConvertFrom-Json
+            $webConfig = Get-Content "../firebase-applet-config.json" -Raw | ConvertFrom-Json
+            if ($androidConfig.project_info.project_id -ne $webConfig.projectId) {
+              throw "Android google-services.json project_id does not match firebase-applet-config.json."
+            }
+            $matchingClient = @($androidConfig.client | Where-Object {
+              $_.client_info.android_client_info.package_name -eq "com.whatsapppersonalai.companion"
+            })
+            if ($matchingClient.Count -eq 0) {
+              throw "Android google-services.json does not contain package com.whatsapppersonalai.companion."
+            }
+            "firebase_configured=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Firebase Android project and package configuration validated."
           } else {
-            Write-Host "::notice::GOOGLE_SERVICES_JSON_B64 secret not set."
+            "firebase_configured=false" >> $env:GITHUB_OUTPUT
+            Write-Host "::notice::GOOGLE_SERVICES_JSON_B64 secret not set. This build is compile/test only and the APK is not a Firebase-runnable release candidate."
           }
           
       - name: Run Android unit tests & assemble debug APK
@@ -131,6 +145,11 @@ jobs:
         run: |
           "## Android Companion Cloud Build Result" >> $env:GITHUB_STEP_SUMMARY
           "- **Gradle Outcome:** ${{ steps.gradle_build.outcome }}" >> $env:GITHUB_STEP_SUMMARY
+          if (" ${{ steps.firebase_config.outputs.firebase_configured }}" -eq " true") {
+            "- **Firebase Android Config:** Configured; project ID and package validated." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "- **Firebase Android Config:** NOT CONFIGURED — compile/test artifact only; not a runnable release candidate." >> $env:GITHUB_STEP_SUMMARY
+          }
           if (Test-Path "app/build/outputs/apk/debug/app-debug.apk") {
             $APK_SIZE = (Get-Item "app/build/outputs/apk/debug/app-debug.apk").Length
             "- **Debug APK:** Built ($APK_SIZE bytes)" >> $env:GITHUB_STEP_SUMMARY
