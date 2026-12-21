@@ -316,6 +316,36 @@ test('opening WhatsApp does not count as sent, but later RemoteInput dispatch co
   resetCommunicationIntelligenceStoreForTests(uid);
 });
 
+test('rejected smart replies stay unanswered and cannot later be approved or dispatched', () => {
+  const uid = 'communication-rejected-reply-test';
+  const eventId = 'event_rejected_reply';
+  resetCommunicationIntelligenceStoreForTests(uid);
+  hydrateCommunicationStoreFromClient({
+    uid,
+    events: [{
+      id: eventId,
+      ownerId: uid,
+      dedupKey: 'rejected_reply_dedup',
+      receivedAt: new Date().toISOString(),
+      responseStatus: 'needs_response',
+    }],
+  });
+  const draft = createTestApprovalDraft(uid, eventId);
+  const rejected = applySmartReplyAction({ uid, draftId: draft.id, action: 'reject' });
+
+  assert.equal(rejected.draft.status, 'rejected');
+  assert.equal(rejected.event?.responseStatus, 'needs_response');
+  for (const action of ['approve', 'opened_intent', 'sent_remote_input'] as const) {
+    assert.throws(
+      () => applySmartReplyAction({ uid, draftId: draft.id, action }),
+      (error: unknown) =>
+        error instanceof Error &&
+        (error as Error & { code?: string }).code === 'DRAFT_TERMINAL_STATE',
+    );
+  }
+  resetCommunicationIntelligenceStoreForTests(uid);
+});
+
 test('smart reply drafts cannot be approved or dispatched by another user', () => {
   const ownerUid = 'communication-reply-owner-test';
   const otherUid = 'communication-reply-other-user';
