@@ -113,3 +113,14 @@ test('persisted filtering requires approved, user-approved memory and active con
 
   assert.deepEqual(result.memories.map((memory) => memory.id), ['memory_approved']);
 });
+
+
+import { isEligibleForMemoryExtraction } from './validatedMemoryScope.ts';
+
+test('memory extraction requires the exact persisted contact, verified owner, approval and consent', () => {
+  assert.equal(isEligibleForMemoryExtraction(approvedContact, ownerId, approvedContact.id), true);
+  assert.equal(isEligibleForMemoryExtraction({ ...approvedContact, approved: false }, ownerId, approvedContact.id), false);
+  assert.equal(isEligibleForMemoryExtraction({ ...approvedContact, memoryEnabled: false }, ownerId, approvedContact.id), false);
+  assert.equal(isEligibleForMemoryExtraction({ ...approvedContact, ownerId: 'another_owner' }, ownerId, approvedContact.id), false);
+  assert.equal(isEligibleForMemoryExtraction(approvedContact, ownerId, 'different_contact'), false);
+});
