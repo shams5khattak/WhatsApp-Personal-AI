@@ -810,6 +810,41 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
   }
 };
 
+async function assertRegisteredAndroidDevice(uid: string, deviceId: string): Promise<void> {
+  if (!isValidDeviceId(deviceId)) {
+    throw new DeviceSecurityError('A valid X-Device-Id header is required.', 400, 'INVALID_DEVICE_ID');
+  }
+
+  let device: Record<string, unknown> | undefined;
+  if (process.env.VERCEL === '1') {
+    const persisted = await getOwnedDocument(uid, 'devices', deviceId);
+    if (persisted && typeof persisted === 'object') {
+      device = persisted as Record<string, unknown>;
+    }
+  } else {
+    const registered = getUserDevicesList(uid).find((item) => item.id === deviceId);
+    if (registered) device = registered as unknown as Record<string, unknown>;
+  }
+
+  if (!device) {
+    throw new DeviceSecurityError(
+      'This Android companion is not registered to this account. Pair it from the Web Console first.',
+      403,
+      'DEVICE_NOT_REGISTERED',
+    );
+  }
+  if (device.status === 'revoked') {
+    throw new DeviceSecurityError('This companion device has been revoked.', 403, 'DEVICE_REVOKED');
+  }
+  if (device.status !== 'active' || device.platform !== 'android') {
+    throw new DeviceSecurityError(
+      'Only an active, paired Android companion can submit this request.',
+      403,
+      'ANDROID_DEVICE_REQUIRED',
+    );
+  }
+}
+
 export async function createApp(
   options: { startScheduler?: boolean; serveFrontend?: boolean } = {},
 ): Promise<express.Express> {
@@ -2901,6 +2936,7 @@ export async function createApp(
         );
       }
       const deviceId = headerDeviceId;
+      await assertRegisteredAndroidDevice(authUser.uid, deviceId);
       const outcome = ingestWhatsAppNotifications(authUser.uid, deviceId, body.notifications);
       if (process.env.VERCEL === '1' && outcome.accepted.length > 0) {
         const persistedAccepted = [];
@@ -3034,6 +3070,15 @@ export async function createApp(
 
     let updated;
     try {
+      const deviceId = req.header('x-device-id')?.trim() || '';
+      if (!isValidDeviceId(deviceId)) {
+        throw new DeviceSecurityError(
+          'A valid X-Device-Id header is required for companion action results.',
+          400,
+          'INVALID_DEVICE_ID',
+        );
+      }
+      await assertRegisteredAndroidDevice(authUser.uid, deviceId);
       updated = process.env.VERCEL === '1'
         ? await updatePersistedNotificationAction(
             authUser.uid,
@@ -3047,7 +3092,11 @@ export async function createApp(
             actionStatus,
             typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
           );
-    } catch {
+    } catch (err) {
+      if (err instanceof DeviceSecurityError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
       return;
     }
