@@ -9,7 +9,7 @@ import type { PhaseStatusRecord } from '../types/system';
  * - Web & Backend phases executed and verified at runtime are marked Accepted / Tested / Build Verified.
  * - Android phases remain Implemented until real-device acceptance; Windows GitHub Actions
  *   unit tests and Debug APK assembly are CI evidence, not proof of device runtime behavior.
- * - Future phases (9, 10) remain strictly Planned with zero placeholder automation writes.
+ * - Phase 9 remains Partial/Planned until authenticated Web + Android E2E acceptance; Phase 10 remains Planned.
  */
 export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
   {
@@ -150,11 +150,11 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
   {
     phase: 9,
     title: 'Contact Intelligence & End-to-End Reply Orchestration',
-    status: 'Planned',
-    webStatus: 'Planned',
-    backendStatus: 'Planned',
-    androidStatus: 'Planned',
-    verificationScope: 'Planned — Partial security and approval-gate implementation exists; authenticated Web + Android E2E acceptance pending',
+    status: 'In Progress',
+    webStatus: 'Implemented',
+    backendStatus: 'Implemented',
+    androidStatus: 'Implemented',
+    verificationScope: 'Partial security implementation and CI tests verified; authenticated Web + Android E2E acceptance pending',
     summary:
       'Complete contact authorization policies, unknown-sender workflows, and cross-device Android reply orchestration remain in progress; existing trust controls and persisted approval gates are not yet end-to-end accepted.',
     deliverables: [
@@ -179,7 +179,7 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
   },
 ];
 
-export const CURRENT_ACTIVE_PHASE = 8;
+export const CURRENT_ACTIVE_PHASE = 9;
 
 export function getPhaseStatusRecord(phase: number): PhaseStatusRecord | undefined {
   return PHASE_STATUS_REGISTRY.find((p) => p.phase === phase);
