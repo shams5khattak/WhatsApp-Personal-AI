@@ -145,7 +145,7 @@ jobs:
         run: |
           "## Android Companion Cloud Build Result" >> $env:GITHUB_STEP_SUMMARY
           "- **Gradle Outcome:** ${{ steps.gradle_build.outcome }}" >> $env:GITHUB_STEP_SUMMARY
-          if (" ${{ steps.firebase_config.outputs.firebase_configured }}" -eq " true") {
+          if ("${{ steps.firebase_config.outputs.firebase_configured }}" -eq "true") {
             "- **Firebase Android Config:** Configured; project ID and package validated." >> $env:GITHUB_STEP_SUMMARY
           } else {
             "- **Firebase Android Config:** NOT CONFIGURED — compile/test artifact only; not a runnable release candidate." >> $env:GITHUB_STEP_SUMMARY
