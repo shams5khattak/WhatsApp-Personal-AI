@@ -2878,13 +2878,29 @@ export async function createApp(
     }
 
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const deviceId =
+    const headerDeviceId = req.header('x-device-id')?.trim() || '';
+    const bodyDeviceId =
       typeof body.deviceId === 'string' && body.deviceId.trim()
         ? body.deviceId.trim()
-        : req.header('x-device-id') || '';
+        : '';
 
     try {
       assertNoForgedOwnerField(body, authUser.uid);
+      if (!isValidDeviceId(headerDeviceId)) {
+        throw new DeviceSecurityError(
+          'A valid X-Device-Id header is required for notification ingestion.',
+          400,
+          'INVALID_DEVICE_ID',
+        );
+      }
+      if (bodyDeviceId && bodyDeviceId !== headerDeviceId) {
+        throw new DeviceSecurityError(
+          'Notification deviceId must match the authenticated X-Device-Id header.',
+          403,
+          'DEVICE_ID_MISMATCH',
+        );
+      }
+      const deviceId = headerDeviceId;
       const outcome = ingestWhatsAppNotifications(authUser.uid, deviceId, body.notifications);
       if (process.env.VERCEL === '1' && outcome.accepted.length > 0) {
         const persistedAccepted = [];
