@@ -50,6 +50,15 @@ service cloud.firestore {
         && isValidStringListItem(arr, 4, maxItemLen);
     }
 
+    function isAllowedFreeProviderList(arr) {
+      return isBoundedStringList(arr, 5, 32)
+        && (arr.size() <= 0 || arr[0] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 1 || arr[1] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 2 || arr[2] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 3 || arr[3] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 4 || arr[4] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter']);
+    }
+
     // 3. Entity Validation Blueprints
     function isValidUserProfile(data) {
       return data.keys().hasAll(['ownerId', 'email', 'displayName', 'emailVerified', 'createdAt', 'updatedAt'])
@@ -171,8 +180,8 @@ service cloud.firestore {
         && (!('aiModel' in data) || (data.aiModel is string && data.aiModel.size() >= 1 && data.aiModel.size() <= 120))
         && (!('aiRoutingMode' in data) || (data.aiRoutingMode is string && data.aiRoutingMode in ['manual', 'automatic_free']))
         && (!('allowProviderFallback' in data) || data.allowProviderFallback is bool)
-        && (!('disabledProviders' in data) || isBoundedStringList(data.disabledProviders, 5, 32))
-        && (!('providerPriorityOrder' in data) || isBoundedStringList(data.providerPriorityOrder, 5, 32))
+        && (!('disabledProviders' in data) || isAllowedFreeProviderList(data.disabledProviders))
+        && (!('providerPriorityOrder' in data) || isAllowedFreeProviderList(data.providerPriorityOrder))
         && (!('allowThirdPartyProviders' in data) || data.allowThirdPartyProviders is bool)
         && (!('freeOnlyMode' in data) || data.freeOnlyMode == true)
         && (!('monthlySpendLimitUsd' in data) || ((data.monthlySpendLimitUsd is int || data.monthlySpendLimitUsd is float) && data.monthlySpendLimitUsd >= 0.0 && data.monthlySpendLimitUsd <= 0.0))
