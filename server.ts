@@ -80,7 +80,7 @@ import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaP
 import { getOrInitializeEmergencyPause, readPersistedEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
-import { buildTrustedPersistedMemoryScope } from './server/ai/validatedMemoryScope.ts';
+import { buildTrustedPersistedMemoryScope, isEligibleForMemoryExtraction } from './server/ai/validatedMemoryScope.ts';
 import {
   clearPersistedNotificationEvents,
   listPersistedNotificationEvents,
@@ -2534,11 +2534,26 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const contact = sanitizeIncomingContact(body.contact, authUser.uid);
-      if (!contact) {
+      const requestedContact = sanitizeIncomingContact(body.contact, authUser.uid);
+      if (!requestedContact) {
         res.status(400).json({
           error: 'A valid target contact record (id and displayName) is required.',
           code: 'INVALID_CONTACT',
+        });
+        return;
+      }
+
+      // Never trust client-supplied approval or memoryEnabled flags for extraction.
+      // Resolve the canonical contact from Firestore and fail closed if consent is absent.
+      const contact = await getOwnedDocument<ContactRecord>(
+        authUser.uid,
+        'contacts',
+        requestedContact.id,
+      );
+      if (!contact || !isEligibleForMemoryExtraction(contact, authUser.uid, requestedContact.id)) {
+        res.status(403).json({
+          error: 'Contact approval and memory consent must both be enabled in the saved contact record.',
+          code: 'CONTACT_MEMORY_CONSENT_REQUIRED',
         });
         return;
       }
@@ -2562,16 +2577,15 @@ export async function createApp(
         }
       }
 
-      const rawMemories = Array.isArray(body.existingMemories)
-        ? body.existingMemories.slice(0, 300)
-        : [];
-      const existingMemories: ContactMemoryRecord[] = [];
-      for (const item of rawMemories) {
-        const clean = sanitizeIncomingMemory(item, authUser.uid);
-        if (clean && clean.contactId === contact.id) {
-          existingMemories.push(clean);
-        }
-      }
+      // Duplicate/conflict checks must use server-owned memory records, not client hints.
+      const persistedMemories = await listOwnedDocuments<ContactMemoryRecord>(
+        authUser.uid,
+        'contactMemories',
+        400,
+      );
+      const existingMemories = persistedMemories.filter(
+        (memory) => memory.contactId === contact.id,
+      );
 
       const autoApproveOrdinary = body.autoApproveOrdinary === true;
 
