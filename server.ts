@@ -80,6 +80,7 @@ import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaP
 import { getOrInitializeEmergencyPause, readPersistedEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
+import { buildTrustedPersistedMemoryScope } from './server/ai/validatedMemoryScope.ts';
 import {
   clearPersistedNotificationEvents,
   listPersistedNotificationEvents,
@@ -736,19 +737,7 @@ async function loadValidatedMemoryScope(
     listOwnedDocuments<ContactMemoryRecord & Record<string, unknown>>(verifiedUid, 'contactMemories', 400),
   ]);
 
-  const trustedContacts = persistedContacts.filter(
-    (contact) => contact.ownerId === verifiedUid && contact.approved === true,
-  );
-  const trustedContactsById = new Map(trustedContacts.map((contact) => [contact.id, contact]));
-  const trustedMemories = persistedMemories.filter(
-    (memory) =>
-      memory.ownerId === verifiedUid &&
-      memory.status === 'approved' &&
-      memory.userApproved === true &&
-      trustedContactsById.get(memory.contactId)?.memoryEnabled === true,
-  );
-
-  return { ...requestedScope, contacts: trustedContacts, memories: trustedMemories };
+  return buildTrustedPersistedMemoryScope(requestedScope, verifiedUid, persistedContacts, persistedMemories);
 }
 
 function validateHistory(rawHistory: unknown): AiChatTurnInput[] | null {
