@@ -719,6 +719,38 @@ function parseValidatedMemoryScope(
   };
 }
 
+/**
+ * Client memoryScope is a request hint, not an authority for contact trust.
+ * On Vercel, trust metadata is reloaded from the verified user's Firestore
+ * records before it can influence AI context or sender matching.
+ */
+async function loadValidatedMemoryScope(
+  body: Record<string, unknown>,
+  verifiedUid: string,
+): Promise<FunctionMemoryScope | undefined> {
+  const requestedScope = parseValidatedMemoryScope(body, verifiedUid);
+  if (!requestedScope || process.env.VERCEL !== '1') return requestedScope;
+
+  const [persistedContacts, persistedMemories] = await Promise.all([
+    listOwnedDocuments<ContactRecord & Record<string, unknown>>(verifiedUid, 'contacts', 150),
+    listOwnedDocuments<ContactMemoryRecord & Record<string, unknown>>(verifiedUid, 'contactMemories', 400),
+  ]);
+
+  const trustedContacts = persistedContacts.filter(
+    (contact) => contact.ownerId === verifiedUid && contact.approved === true,
+  );
+  const trustedContactsById = new Map(trustedContacts.map((contact) => [contact.id, contact]));
+  const trustedMemories = persistedMemories.filter(
+    (memory) =>
+      memory.ownerId === verifiedUid &&
+      memory.status === 'approved' &&
+      memory.userApproved === true &&
+      trustedContactsById.get(memory.contactId)?.memoryEnabled === true,
+  );
+
+  return { ...requestedScope, contacts: trustedContacts, memories: trustedMemories };
+}
+
 function validateHistory(rawHistory: unknown): AiChatTurnInput[] | null {
   if (rawHistory === undefined) return [];
   if (!Array.isArray(rawHistory) || rawHistory.length > MAX_HISTORY_TURNS) {
@@ -2052,7 +2084,7 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     let memoryScope: FunctionMemoryScope | undefined;
     try {
-      memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
     } catch (err) {
       if (err instanceof OwnerSpoofError) {
         res.status(403).json({ error: err.message, code: 'OWNER_MISMATCH' });
@@ -2225,7 +2257,7 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     let memoryScope: FunctionMemoryScope | undefined;
     try {
-      memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
     } catch (err) {
       if (err instanceof OwnerSpoofError) {
         res.status(403).json({ error: err.message, code: 'OWNER_MISMATCH' });
@@ -2291,7 +2323,7 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     let memoryScope: FunctionMemoryScope | undefined;
     try {
-      memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
     } catch (err) {
       if (err instanceof OwnerSpoofError) {
         res.status(403).json({ error: err.message, code: 'OWNER_MISMATCH' });
@@ -3170,7 +3202,7 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      const memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
       const rawEvents = Array.isArray(body.events)
         ? (body.events as Array<Record<string, unknown>>)
         : [];
@@ -3309,7 +3341,7 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      const memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
       const status = body.status === 'ignored' ? 'ignored' : 'confirmed';
       const outcome = mapUnknownSenderToContact({
         uid: authUser.uid,
@@ -3363,7 +3395,7 @@ export async function createApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      const memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
       const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
       if (!eventId) {
         res.status(400).json({ error: 'Field "eventId" is required.', code: 'INVALID_EVENT_ID' });
