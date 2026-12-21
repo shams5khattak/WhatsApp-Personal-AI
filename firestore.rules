@@ -1326,7 +1326,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (incoming().status != 'confirmed'
           || (exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
-            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid));
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true));
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(mappingId)
         && isValidContactMapping(incoming())
@@ -1336,7 +1337,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (incoming().status != 'confirmed'
           || (exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
-            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid))
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true))
         && incoming().diff(existing()).affectedKeys().hasOnly(['contactId', 'phoneNumber', 'status', 'updatedAt']);
       allow delete: if isValidId(mappingId) && isVerifiedOwner(existing().ownerId);
     }
