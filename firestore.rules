@@ -241,7 +241,8 @@ service cloud.firestore {
         && (!('pairedAt' in data) || (data.pairedAt is string && data.pairedAt.size() <= 40))
         && (!('revokedAt' in data) || (data.revokedAt is string && data.revokedAt.size() <= 40))
         && data.lastSeenAt is timestamp
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidConversationEvent(data) {
