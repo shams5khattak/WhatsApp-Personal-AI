@@ -45,9 +45,10 @@ This runbook defines the acceptance evidence required before Phase 9 can be mark
 
 ## Current execution record
 
-- Automated Backend Push CI `50886433490`: passed.
-- Automated Backend PR CI `50886442097`: passed.
-- Automated Android Windows CI `50886442141`: passed, including unit tests and Debug APK assembly.
+- Automated Backend Push CI `50889582702` for commit `a02cf0aa`: passed.
+- Automated Backend PR CI `50889589601` for commit `a02cf0aa`: passed.
+- Automated Android Windows CI `50889590531` for commit `a02cf0aa`: passed, including unit tests, Debug APK assembly, and artifact uploads.
+- Regression coverage verifies that one paired Android device cannot update the action state of a notification originating from another paired device.
 - Live authenticated Web/Firebase acceptance: **not yet executed/verified**.
 - Physical Android WhatsApp notification and RemoteInput acceptance: **not yet executed/verified**.
 - Phase 9: **In Progress**. Phase 10: **Planned**.
