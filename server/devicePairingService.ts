@@ -366,6 +366,31 @@ export function getUserDevicesList(uid: string): DeviceSummary[] {
   );
 }
 
+/** Requires a previously paired, active Android device for companion-only operations. */
+export function assertRegisteredAndroidDevice(uid: string, deviceId: string): void {
+  if (!isValidDeviceId(deviceId)) {
+    throw new DeviceSecurityError('A valid X-Device-Id header is required.', 400, 'INVALID_DEVICE_ID');
+  }
+  const device = getStore(uid).devices.get(deviceId);
+  if (!device) {
+    throw new DeviceSecurityError(
+      'This Android companion is not registered to this account. Pair it from the Web Console first.',
+      403,
+      'DEVICE_NOT_REGISTERED',
+    );
+  }
+  if (device.status === 'revoked') {
+    throw new DeviceSecurityError('This companion device has been revoked.', 403, 'DEVICE_REVOKED');
+  }
+  if (device.status !== 'active' || device.platform !== 'android') {
+    throw new DeviceSecurityError(
+      'Only an active, paired Android companion can submit this request.',
+      403,
+      'ANDROID_DEVICE_REQUIRED',
+    );
+  }
+}
+
 export function computeCompanionStatus(uid: string): {
   androidCompanion: {
     pairedDevicesCount: number;
