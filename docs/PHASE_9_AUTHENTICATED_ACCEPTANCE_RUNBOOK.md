@@ -1,0 +1,57 @@
+# PHASE 9 — AUTHENTICATED ACCEPTANCE RUNBOOK
+
+**Status:** Prepared; execution pending  
+**Prepared:** 2026-12-22  
+**Branch:** `deploy/vercel-compatibility-audit`  
+**Scope:** Contact trust, persisted memory consent, notification ingestion, and approval-gated Android reply dispatch.
+
+This runbook defines the acceptance evidence required before Phase 9 can be marked complete. A passing CI build is not a substitute for these tests. Use dedicated test accounts and non-sensitive test contacts/messages. Do not use real private conversations as test fixtures.
+
+## Safety preconditions
+
+- Use a dedicated Firebase test account with verified email and an Android test device paired to that same account.
+- Confirm the Android app is configured with the intended public HTTPS backend URL and the same Firebase project/database as the web app.
+- Keep Emergency Pause enabled for the negative dispatch tests; disable it only for the controlled positive dispatch test.
+- Use a second test account for cross-owner isolation checks.
+- Do not send a real WhatsApp message unless the operator explicitly approves the final RemoteInput action.
+- Record build commit, app version, Android version, test account alias (not email/UID), timestamps, and pass/fail. Never record tokens, service-account JSON, API keys, phone numbers, or message contents.
+
+## Acceptance matrix
+
+| ID | Scenario | Procedure | Expected result / evidence |
+|---|---|---|---|
+| P9-01 | Account ownership isolation | Sign in as account A; attempt to read or mutate account B contact/device/memory identifiers using the authenticated app/API. | No B data is returned or changed; unauthorized operation is denied. Capture sanitized status/result only. |
+| P9-02 | Pending contact is untrusted | Create a contact mapping in pending state; attempt to use it for unknown-sender matching and AI memory context. | Pending contact is not treated as trusted and its memory is not included. |
+| P9-03 | Approved contact mapping | Explicitly approve a test contact, then map a test unknown sender to it. | Mapping succeeds only after approval and remains scoped to the owner. |
+| P9-04 | Approval revocation | Revoke approval after mapping; repeat mapping/context retrieval. | Revoked contact is excluded; old mapping does not silently restore trust. |
+| P9-05 | Memory consent gate | With an approved contact, leave memory consent off and create/read candidate memory. Then enable consent and explicitly approve a harmless test memory. | Memory is not injected while consent/approval is absent; only owner-approved memory for a consent-enabled contact is eligible. |
+| P9-06 | Consent revocation | Turn memory consent off after a memory was approved; request a context-backed response. | Persisted memory is excluded immediately; no stale client-provided memory hint overrides persisted consent. |
+| P9-07 | Notification ingestion | Pair device, grant WhatsApp notification access, and receive a test notification from a test contact. | Event is attributed to the paired owner/device, persisted once, and visible in the intended account only. |
+| P9-08 | Draft does not send | Generate a Smart Reply draft and open WhatsApp without activating the notification RemoteInput action. | Event remains not-sent/not-responded; opening WhatsApp is not recorded as a sent reply. |
+| P9-09 | Explicit RemoteInput dispatch | Approve the draft and activate the Android notification RemoteInput action once. | Only the approved text is submitted through the action; lifecycle advances to `sent_remote_input` only after dispatch succeeds. This is not a delivery/read receipt. |
+| P9-10 | Rejected reply is terminal | Reject a draft, then attempt to dispatch it from a stale UI/client state. | Dispatch is denied; rejected event remains unanswered and terminal. |
+| P9-11 | Emergency Pause | Enable Emergency Pause and attempt an otherwise-approved dispatch. | Dispatch fails closed; inability to verify authoritative pause state also blocks dispatch. |
+| P9-12 | Device revocation | Revoke the paired device, then attempt notification sync and RemoteInput dispatch from it. | Device requests are rejected; no further ingestion or reply action is accepted. |
+| P9-13 | Offline/reconnect behavior | Disconnect network during notification sync, reconnect, and inspect reconciliation/deduplication. | No cross-account leakage or duplicate action; unavailable operations are reported honestly and retried only within defined bounds. |
+| P9-14 | Urdu/Roman Urdu content | Use harmless test notifications in English, Urdu script, and Roman Urdu. | UI and generated text remain within supported language policy; no Hindi/Devanagari output is introduced. |
+
+## Evidence required to close Phase 9
+
+1. Sanitized pass/fail record for every matrix row, with failed rows linked to an issue or remediation commit.
+2. Backend/API integration evidence using verified Firebase ID tokens for both test accounts.
+3. Real Android device evidence for notification permission, ingestion, RemoteInput, revocation, and Emergency Pause.
+4. Confirmation that no test relied on client-supplied contact/memory trust hints.
+5. CI links for the exact tested commit, in addition to—not instead of—the live acceptance record.
+
+## Current execution record
+
+- Automated Backend Push CI `50886433490`: passed.
+- Automated Backend PR CI `50886442097`: passed.
+- Automated Android Windows CI `50886442141`: passed, including unit tests and Debug APK assembly.
+- Live authenticated Web/Firebase acceptance: **not yet executed/verified**.
+- Physical Android WhatsApp notification and RemoteInput acceptance: **not yet executed/verified**.
+- Phase 9: **In Progress**. Phase 10: **Planned**.
+
+## Release boundary
+
+Do not merge the Draft PR, deploy, enable billing, publish/release the APK, or claim production readiness based on this runbook. Those actions require explicit authorization and successful completion of all applicable acceptance gates.
