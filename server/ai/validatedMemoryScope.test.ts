@@ -98,7 +98,7 @@ test('persisted filtering excludes foreign or unapproved contacts and all memori
 });
 
 test('persisted filtering requires approved, user-approved memory and active contact consent', () => {
-  const consentDisabled = { ...approvedContact, memoryEnabled: false };
+  const consentDisabled = { ...approvedContact, id: 'contact_consent_disabled', memoryEnabled: false };
   const result = buildTrustedPersistedMemoryScope(
     requestedScope,
     ownerId,
