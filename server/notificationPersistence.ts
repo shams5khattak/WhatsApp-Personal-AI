@@ -86,6 +86,7 @@ export async function updatePersistedNotificationAction(
   actionStatus: WhatsAppNotificationEvent['actionStatus'],
   remoteInputAvailable?: boolean,
   firestore: Firestore = getAdminFirestore(),
+  expectedDeviceId?: string,
 ): Promise<WhatsAppNotificationEvent | null> {
   assertValidOwnerId(uid);
   assertValidDocumentId(notificationId);
@@ -94,6 +95,7 @@ export async function updatePersistedNotificationAction(
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists || snapshot.get('ownerId') !== uid) return null;
     const current = snapshot.data() as WhatsAppNotificationEvent;
+    if (expectedDeviceId && current.deviceId !== expectedDeviceId) return null;
     const updated: WhatsAppNotificationEvent = {
       ...current,
       actionStatus,
