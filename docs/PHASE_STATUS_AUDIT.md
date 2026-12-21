@@ -2,7 +2,7 @@
 **Project:** WhatsApp Personal AI (`cad63182-17f2-4d3c-adbb-d0857c69ea01`)  
 **Audit Date:** 2026-12-08  
 **Canonical Registry:** `src/data/phaseStatusRegistry.ts`  
-**Active Phase:** Phase 7 — Communication Intelligence, Free-Only Multi-Provider AI & Luxury 12-Theme UI  
+**Active Phase:** Phase 8 — Tasks, Reminders, Automations & Luxury Theme Studio  
 
 ---
 
@@ -19,8 +19,8 @@ All four surfaces—Web Dashboard (`src/components/DashboardView.tsx`), Navigati
 | **5** | Contact-Isolated AI Memory & Relationship Intelligence | Accepted | Accepted | Accepted | Implemented | Web + Backend + Firestore Rules Tested |
 | **6** | Native Android Companion & Pakistani Urdu Voice Engine | Tested | Tested | Tested | Implemented | Web/Backend + Cloud TTS Runtime Tested; Android Kotlin Static Inspection (GitHub Actions CI for APK) |
 | **7** | Communication Intelligence, Free-Only AI & Luxury 12-Theme UI | **Tested** | **Tested** | **Tested** | **Implemented** | Web/Backend/Rules Runtime Tested; Android Phase 7 Kotlin & JUnit4 Static Inspection (GitHub Actions CI for APK) |
-| **8** | Contact Intelligence & Supported Reply Actions | Planned | Planned | Planned | Planned | Planned — Not Implemented Yet |
-| **9** | Daily Planner, Persistent Reminders & Automation | Planned | Planned | Planned | Planned | Planned — Not Implemented Yet |
+| **8** | Tasks, Reminders, Automations & Luxury Theme Studio | Tested | Tested | Tested | Implemented | Web/Backend + Firestore Rules Runtime Tested; Android Phase 8 Kotlin & JUnit4 Static Inspection |
+| **9** | Contact Intelligence & End-to-End Reply Orchestration | Planned | Planned | Planned | Planned | Planned — Not Yet Accepted; security gates and partial orchestration are implemented, end-to-end acceptance remains pending |
 | **10** | Final Security Audit, E2E Verification & Production Deployment | Planned | Planned | Planned | Planned | Planned — Not Implemented Yet |
 
 ---
@@ -37,7 +37,7 @@ All four surfaces—Web Dashboard (`src/components/DashboardView.tsx`), Navigati
 - This Linux container has **no JDK (`java`/`javac`), Gradle daemon runtime, `kotlinc`, Android SDK, or `adb`**.
 - Accordingly, Phase 6 and Phase 7 Android Kotlin files (`android/app/src/main/java/**` and `android/app/src/test/java/**`) are marked **`Implemented`** (Static Inspection Only), NOT `Build Verified`, until `.github/workflows/android-build.yml` executes `./gradlew testDebugUnitTest assembleDebug` in GitHub Actions CI.
 
-### 2.3 Phase Boundaries (Phases 8–10 Untouched)
-- **Phase 8**: Zero automated full-directory contact authorization or unapproved auto-reply dispatch.
-- **Phase 9**: Zero automatic writes to `/tasks` or `/reminders`; zero background scheduler automation.
-- **Phase 10**: Remains `Planned`.
+### 2.3 Phase Boundaries (Current Registry: Phase 8 Active)
+- **Phase 8**: Tasks, reminders, timezone-aware scheduling, approval-gated automations, Emergency Pause enforcement, and Theme Studio are implemented and runtime-tested on Web/Backend/Firestore. Android Kotlin implementation exists; CI build and unit-test verification is tracked separately. Android real-device reboot, alarm, notification permission, and offline behavior remain unverified.
+- **Phase 9**: Contact trust, server-side approval gates, device checks, and supported reply orchestration have partial implementation and security tests. The phase remains `Planned` in the canonical registry until full authenticated Web + Android end-to-end acceptance is complete.
+- **Phase 10**: Final production security audit, deployed authenticated E2E tests, release verification, and production sign-off remain `Planned`.
