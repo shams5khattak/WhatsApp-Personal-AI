@@ -199,3 +199,31 @@ test('actual Firestore rules only allow confirmed sender mappings to approved ow
     updatedAt: serverTimestamp()
   }));
 });
+
+test('actual Firestore rules reject new contact memories after contact approval is revoked', async () => {
+  const db = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertSucceeds(setDoc(doc(db, 'contacts/contact_revoked_memory'), {
+    ownerId: 'userA',
+    displayName: 'Revoked Contact',
+    contactType: 'personal',
+    approved: false,
+    memoryEnabled: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(setDoc(doc(db, 'contactMemories/memory_after_revocation'), {
+    ownerId: 'userA',
+    contactId: 'contact_revoked_memory',
+    category: 'communication_preferences',
+    memoryTitle: 'Preferred language',
+    memoryContent: 'Prefers Roman Urdu.',
+    sourceEventIds: ['event_001'],
+    confidence: 0.9,
+    importance: 'medium',
+    status: 'proposed',
+    userApproved: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
