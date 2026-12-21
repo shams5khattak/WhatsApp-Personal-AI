@@ -1,8 +1,8 @@
 {
   "project_info": {
-    "project_number": "YOUR_FIREBASE_PROJECT_NUMBER",
-    "project_id": "ai-studio-whatsapppersonal-cad63182-17f2-4d3c-adbb-d0857c69ea01",
-    "storage_bucket": "ai-studio-whatsapppersonal-cad63182-17f2-4d3c-adbb-d0857c69ea01.firebasestorage.app"
+    "project_number": "414810109440",
+    "project_id": "gen-lang-client-0492670492",
+    "storage_bucket": "gen-lang-client-0492670492.firebasestorage.app"
   },
   "client": [
     {
