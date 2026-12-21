@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   DeviceSecurityError,
   assertDeviceRegistrationCapacity,
+  assertRegisteredAndroidDevice,
   registerOrUpdateUserDevice,
   syncDevicesIntoServerStore,
   getUserDevicesList,
@@ -72,4 +73,45 @@ test('serverless device registration can build a candidate without mutating memo
 
   syncDevicesIntoServerStore(uid, [candidate]);
   assert.equal(getUserDevicesList(uid).some((device) => device.id === candidate.id), true);
+});
+
+test('companion-only operations require a registered active Android device', () => {
+  const uid = 'registered-android-gate-test';
+  const activeId = 'android_gate_active_01';
+  registerOrUpdateUserDevice(uid, {
+    deviceId: activeId,
+    deviceName: 'Active Android',
+    platform: 'android',
+  });
+  assert.doesNotThrow(() => assertRegisteredAndroidDevice(uid, activeId));
+
+  assert.throws(
+    () => assertRegisteredAndroidDevice(uid, 'android_gate_unknown_01'),
+    (error: unknown) => error instanceof DeviceSecurityError &&
+      error.code === 'DEVICE_NOT_REGISTERED' && error.statusCode === 403,
+  );
+
+  registerOrUpdateUserDevice(uid, {
+    deviceId: 'web_gate_device_01',
+    deviceName: 'Web Console',
+    platform: 'web',
+  });
+  assert.throws(
+    () => assertRegisteredAndroidDevice(uid, 'web_gate_device_01'),
+    (error: unknown) => error instanceof DeviceSecurityError &&
+      error.code === 'ANDROID_DEVICE_REQUIRED' && error.statusCode === 403,
+  );
+
+  syncDevicesIntoServerStore(uid, [{
+    id: activeId,
+    deviceName: 'Active Android',
+    platform: 'android',
+    status: 'revoked',
+    listenerActive: false,
+  }]);
+  assert.throws(
+    () => assertRegisteredAndroidDevice(uid, activeId),
+    (error: unknown) => error instanceof DeviceSecurityError &&
+      error.code === 'DEVICE_REVOKED' && error.statusCode === 403,
+  );
 });
