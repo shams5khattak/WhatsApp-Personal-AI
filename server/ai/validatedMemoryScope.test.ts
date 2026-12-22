@@ -174,3 +174,33 @@ test('incoming contact consent normalization requires explicit boolean true', ()
     memoryEnabled: true,
   });
 });
+
+
+test('revoking contact memory consent removes all previously approved memories from AI context', () => {
+  const revokedContact = {
+    ...approvedContact,
+    id: 'contact_consent_revoked',
+    memoryEnabled: false,
+  };
+  const previouslyApprovedMemory = makeMemory({
+    id: 'memory_approved_before_revocation',
+    contactId: revokedContact.id,
+    status: 'approved',
+    userApproved: true,
+    memoryContent: 'Previously saved preference that must no longer enter AI context.',
+  });
+
+  const result = buildTrustedPersistedMemoryScope(
+    requestedScope,
+    ownerId,
+    [revokedContact],
+    [previouslyApprovedMemory],
+  );
+
+  assert.deepEqual(result.contacts, []);
+  assert.deepEqual(result.memories, []);
+  assert.equal(
+    result.memories.some((memory) => memory.id === previouslyApprovedMemory.id),
+    false,
+  );
+});
