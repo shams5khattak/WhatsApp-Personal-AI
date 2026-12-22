@@ -137,3 +137,12 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - This is distinct from AI use: the backend retrieval service checks both contact approval and `memoryEnabled` before returning any memory context. Added a focused regression test with an approved contact whose memory consent is disabled and an already-approved saved memory; expected retrieval is disabled, zero memories used, no system prompt block, and no matched memories.
 - Test commit: `ff9958fab55baf6c82bc91d5c86a3f7198399a94`. Exact-commit CI is pending.
 - Revocation does not automatically erase stored memory records. User-initiated deletion/clear remains available; Firestore owner read access remains necessary for this review and deletion workflow.
+
+
+### Contact and contact-memory deletion ownership audit (2026-12-22)
+
+- Reviewed the contacts and contactMemories Firestore rules. Both allow delete only when the authenticated, email-verified user owns the existing document. Contact-memory create/update also requires the referenced contact to belong to that user and have both approved == true and memoryEnabled == true.
+- Added an actual Firestore Emulator regression test: a different verified account cannot delete another user's contact or contact-memory document, while the owner can delete both. This keeps owner deletion available without permitting cross-account deletion.
+- Test commit: b8a76fa91fc62d1676c838e9992679d0c8245f64.
+- PR verification: [Backend/Web run #488](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50977790416) and [Android run #181](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50977790532) both passed. The Android workflow also assembled and uploaded a fresh Debug APK.
+- This verifies Firestore rules in the emulator; it does not verify authenticated production Firestore behavior or physical-device acceptance.
