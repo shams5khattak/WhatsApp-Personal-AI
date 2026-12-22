@@ -67,3 +67,13 @@ Do not merge the Draft PR, deploy, enable billing, publish/release the APK, or c
 - Android Windows PR CI [run `50895980054`](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50895980054): **passed**, including Android unit tests and Debug APK assembly.
 - Android Actions artifacts uploaded: `whatsapp-personal-ai-debug-apk` (22,884,160 bytes) and `android-build-logs-and-test-reports` (22,811 bytes). Not downloaded, installed, or released.
 - Live authenticated Web/Firebase acceptance and physical Android WhatsApp notification/RemoteInput acceptance remain **not yet executed/verified**. Phase 9 remains **In Progress**; Phase 10 remains **Planned**.
+
+
+### Latest memory validation/search consent enforcement CI (2026-12-22)
+
+- Commit `30ed04ac95465671c3c23fc9dcd59b537636c043` updates the Vercel production path for `POST /api/memories/validate` and `POST /api/memories/search`: both require a canonical persisted contact owned by the authenticated account with approval and memory consent enabled.
+- Validation duplicate/conflict checks and search results are loaded from the authenticated owner's persisted `contactMemories`, filtered to the canonical contact. Client-provided memory arrays are not authoritative in production.
+- Backend/Web PR CI [run 50897144162](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50897144162): **passed** (Firestore Emulator security tests, backend unit tests, TypeScript validation, production build, named database configuration).
+- Android Windows PR CI [run 50897144299](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50897144299): **passed** (unit tests, Debug APK assembly, and artifact/report uploads).
+- Android artifacts uploaded: `whatsapp-personal-ai-debug-apk` (22,884,163 bytes) and `android-build-logs-and-test-reports` (22,733 bytes). Not downloaded, installed, or released.
+- These are automated CI checks, not live authenticated acceptance. P9-01 through P9-14 still require the documented test evidence. Phase 9 remains **In Progress**; Phase 10 remains **Planned**.
