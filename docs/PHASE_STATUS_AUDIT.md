@@ -89,3 +89,12 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - Backend/Web PR CI [run 50971727581](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727581): **passed** — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build, and named Firestore database configuration.
 - Android Windows PR CI [run 50971727467](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727467): **passed** — Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact/report uploads.
 - These CI results do not close live Firebase authentication, deployed Vercel behavior, or physical-device acceptance. Phase 9 remains **In Progress**; Phase 10 remains **Planned**.
+
+
+### Contact-memory API and AI-context route coverage audit (2026-12-22)
+
+- Audited every direct `/api/memories/*` route in `server.ts`: `POST /api/memories/extract`, `POST /api/memories/validate`, and `POST /api/memories/search`. No additional direct memory API route was found in the current branch source.
+- Production extraction resolves the canonical contact by the verified UID and requested contact ID, requires persisted `approved === true` and `memoryEnabled === true`, and loads duplicate/conflict candidates from the authenticated owner's persisted memory collection.
+- Production validation and search apply the same persisted contact approval/consent gate and load contact memories from the authenticated owner's persisted collection. Client-provided memory arrays are used only in the local development branch.
+- Audited all three `loadValidatedMemoryScope()` call sites in AI request handlers. On Vercel, that loader replaces client trust hints with owner-scoped persisted contacts/memories; `buildTrustedPersistedMemoryScope()` fails closed unless contact approval, contact memory consent, memory approval, and memory ownership are all valid. Legacy missing consent/approval fields remain excluded.
+- **Audit result:** no further code change was justified by this route-level review. Existing regression tests and CI evidence remain the verification for these shared filters. This source audit does not replace authenticated live API tests or physical Android acceptance.
