@@ -98,3 +98,11 @@ This is a source-level audit only. It does not mark any P9 acceptance row as pas
 
 - Source change `c6bf5bc513cfe00dcfe14e50e657dba732eb7e85` makes missing or non-boolean `memoryEnabled` default to `false` in incoming contact sanitization. This prevents incomplete contact payloads from being interpreted as explicit memory consent.
 - Existing missing-consent regression coverage exercises the shared persisted-scope eligibility rule. A dedicated test for this private server request sanitizer and CI for this exact commit are still outstanding; this item is not marked CI-verified.
+
+
+### Contact-consent sanitizer regression test added (2026-12-22)
+
+- The sanitizer now calls the shared `normalizeIncomingContactConsent()` helper, which accepts only literal boolean `true` for approval and memory consent. Missing or malformed values become `false`.
+- Added regression cases for missing flags, one flag enabled at a time, malformed string/numeric values, and explicit approval plus consent.
+- Code commits: `f0a58b8b7b5840ac309bae5d7334eff7ffc08dbe`, `a12f4c2116919e50859fae06371f317e29917f85`, `3403bcd748d66842079fb56bfdecd3b18facbe7a`.
+- Exact-commit CI verification is pending. The test is added but not yet reported as passing.
