@@ -114,3 +114,9 @@ This is a source-level audit only. It does not mark any P9 acceptance row as pas
 - The current implementation filters AI context from persisted contact consent and the production memory search/validation routes reject revoked consent. Firestore rules also prevent creating/updating contact memories without active consent.
 - Important distinction: revocation excludes existing memories from AI use; it does not automatically erase the stored documents. Firestore owner read rules still permit direct reads of the owner's memory documents. This acceptance case verifies AI-context exclusion, not data deletion.
 - Test commit: `d7219b2283fee55655663fcc856ab87063e03328`. CI verification is pending.
+
+
+### Consent revocation test TypeScript correction (2026-12-22)
+
+- Initial workflow: Firestore Emulator tests passed; all 96 backend unit tests passed; TypeScript failed only because a redundant `Array.some()` assertion accessed a value narrowed to `never[]` after the empty-array assertion.
+- Corrected the test to assert the returned memory count is zero. Exact-commit CI for correction commit `67a552c8b53e366b6fcd87e8bbd70c23ea93e5cd` is pending.
