@@ -120,3 +120,10 @@ This is a source-level audit only. It does not mark any P9 acceptance row as pas
 
 - Initial workflow: Firestore Emulator tests passed; all 96 backend unit tests passed; TypeScript failed only because a redundant `Array.some()` assertion accessed a value narrowed to `never[]` after the empty-array assertion.
 - Corrected the test to assert the returned memory count is zero. Exact-commit CI for correction commit `67a552c8b53e366b6fcd87e8bbd70c23ea93e5cd` is pending.
+
+
+### Memory-disabled saved-memory retrieval and cleanup UI (2026-12-22)
+
+- Added a service-level regression test for the case where contact approval remains true but `memoryEnabled` is false while previously approved memory records still exist. Retrieval must report disabled and return zero memory IDs, no prompt block, and no matched memories.
+- The Contact Memory UI intentionally retains owner-visible saved memories while memory consent is off, so users can review, delete individual entries, or clear all entries for that contact. Turning memory off prevents AI use; it does not automatically delete stored records.
+- Test commit: `ff9958fab55baf6c82bc91d5c86a3f7198399a94`. Exact-commit CI is pending.
