@@ -1,7 +1,7 @@
 # PHASE STATUS AUDIT — WHATSAPP PERSONAL AI (PHASES 1–10)
 **Audit date:** 2026-12-22  
 **Branch:** `deploy/vercel-compatibility-audit`  
-**Latest CI-verified source commit:** `ed19f62e608384f336bd648b1a14afe7d3533143`  
+**Latest CI-verified source commit:** `57c752fe65b1d3013a99ae3095d72bd83496ef2d`  
 **Canonical registry:** `src/data/phaseStatusRegistry.ts`  
 **Active feature phase:** Phase 9 security and acceptance work; Phase 10 remains pending.
 
@@ -80,3 +80,12 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - Android Windows PR CI [run 50897144299](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50897144299): **passed** — Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact/report uploads.
 - Android Actions artifacts: `whatsapp-personal-ai-debug-apk` (22,884,163 bytes) and `android-build-logs-and-test-reports` (22,733 bytes). Uploaded only; not downloaded, installed, or released.
 - CI success does not prove live Firebase sign-in, deployed Vercel behavior, or physical-device acceptance. Phase 9 remains in progress; Phase 10 remains planned.
+
+
+### Latest legacy-contact consent fail-closed regression CI (2026-12-22)
+
+- Commit `57c752fe65b1d3013a99ae3095d72bd83496ef2d` tightens `buildTrustedPersistedMemoryScope()`: legacy contacts missing either persisted `approved === true` or `memoryEnabled === true` are excluded from trusted memory scope, including their associated memories.
+- The regression test covers both missing-field cases and confirms their memories do not enter the trusted scope.
+- Backend/Web PR CI [run 50971727581](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727581): **passed** — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build, and named Firestore database configuration.
+- Android Windows PR CI [run 50971727467](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727467): **passed** — Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact/report uploads.
+- These CI results do not close live Firebase authentication, deployed Vercel behavior, or physical-device acceptance. Phase 9 remains **In Progress**; Phase 10 remains **Planned**.
