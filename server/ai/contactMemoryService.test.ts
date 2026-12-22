@@ -75,3 +75,31 @@ test('revoked contact cannot trigger new AI memory extraction', async () => {
   assert.equal(result.candidates.length, 0);
   assert.equal(quotaConsumed, false);
 });
+
+
+test('memory-disabled contact cannot retrieve previously saved approved memories', () => {
+  const consentDisabledContact: ContactRecord = {
+    ...revokedContact,
+    approved: true,
+    memoryEnabled: false,
+  };
+  const existingMemory: ContactMemoryRecord = {
+    ...savedMemory,
+    contactId: consentDisabledContact.id,
+    ownerId: consentDisabledContact.ownerId,
+  };
+
+  const result = retrieveContactContextForQuery({
+    query: 'Ali Khan ki language preference kya hai?',
+    verifiedOwnerId: consentDisabledContact.ownerId,
+    contacts: [consentDisabledContact],
+    memories: [existingMemory],
+    detectedLanguage: 'Roman Urdu',
+  });
+
+  assert.equal(result.meta.status, 'disabled');
+  assert.equal(result.meta.memoriesUsedCount, 0);
+  assert.deepEqual(result.meta.usedMemoryIds, []);
+  assert.equal(result.systemPromptBlock, null);
+  assert.deepEqual(result.matchedMemories, []);
+});
