@@ -129,3 +129,11 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - The first workflow for revocation-test commit `d7219b2283fee55655663fcc856ab87063e03328` passed Firestore Emulator security tests and all 96 backend unit tests, but TypeScript validation failed on a redundant `Array.some()` assertion after the assertion library narrowed the already-empty array to `never[]`.
 - Corrected the test to assert `result.memories.length === 0`; this preserves the intended check that no previously approved memory remains in the trusted scope without the invalid narrowed access.
 - Correction commit: `67a552c8b53e366b6fcd87e8bbd70c23ea93e5cd`. Exact-commit CI is pending.
+
+
+### Memory-disabled retrieval and user deletion controls audit (2026-12-22)
+
+- Reviewed `src/components/ContactMemoryView.tsx`: when a contact's memory is disabled, the UI continues to show that contact's already-stored memories. This preserves owner access for review and cleanup; the user can delete individual memory records or clear all memories for the selected contact. The UI also exposes a contact-level memory enable/disable control.
+- This is distinct from AI use: the backend retrieval service checks both contact approval and `memoryEnabled` before returning any memory context. Added a focused regression test with an approved contact whose memory consent is disabled and an already-approved saved memory; expected retrieval is disabled, zero memories used, no system prompt block, and no matched memories.
+- Test commit: `ff9958fab55baf6c82bc91d5c86a3f7198399a94`. Exact-commit CI is pending.
+- Revocation does not automatically erase stored memory records. User-initiated deletion/clear remains available; Firestore owner read access remains necessary for this review and deletion workflow.
