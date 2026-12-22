@@ -80,7 +80,7 @@ import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaP
 import { getOrInitializeEmergencyPause, readPersistedEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
 import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
 import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
-import { buildTrustedPersistedMemoryScope, isEligibleForMemoryExtraction } from './server/ai/validatedMemoryScope.ts';
+import { buildTrustedPersistedMemoryScope, isEligibleForMemoryExtraction, normalizeIncomingContactConsent } from './server/ai/validatedMemoryScope.ts';
 import {
   clearPersistedNotificationEvents,
   listPersistedNotificationEvents,
@@ -615,15 +615,16 @@ function sanitizeIncomingContact(
       ? r.contactType
       : 'personal';
 
+  const consent = normalizeIncomingContactConsent(r);
+
   return {
     id,
     ownerId: verifiedUid,
     displayName,
     contactType,
     phoneNumber: typeof r.phoneNumber === 'string' ? r.phoneNumber.slice(0, 30) : null,
-    // Missing trust metadata must fail closed; users can explicitly approve the contact in Contact Memory.
-    approved: typeof r.approved === 'boolean' ? r.approved : false,
-    memoryEnabled: typeof r.memoryEnabled === 'boolean' ? r.memoryEnabled : false,
+    // Missing or malformed trust metadata must fail closed.
+    ...consent,
     lastInteractionAt:
       typeof r.lastInteractionAt === 'string' ? r.lastInteractionAt.slice(0, 40) : null,
     createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
