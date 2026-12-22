@@ -85,3 +85,10 @@ Do not merge the Draft PR, deploy, enable billing, publish/release the APK, or c
 - Backend/Web PR CI [run 50971727581](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727581): **passed** — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build, and named Firestore database configuration.
 - Android Windows PR CI [run 50971727467](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727467): **passed** — Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact/report uploads.
 - This is automated CI evidence only. Live authenticated acceptance and physical-device WhatsApp notification/RemoteInput tests remain outstanding. P9-01 through P9-14 are not marked complete; Phase 9 remains **In Progress** and Phase 10 **Planned**.
+
+
+## Source audit note (2026-12-22)
+
+The current source audit covered all three direct memory endpoints (`extract`, `validate`, `search`) and all three AI-handler call sites of `loadValidatedMemoryScope()`. In the Vercel path, contact approval and memory consent are resolved from the authenticated owner's persisted contact record; memory candidates/context are loaded from that owner's persisted memory collection and filtered through persisted approval/ownership checks. Client-supplied memory arrays remain local-development-only. No additional direct `/api/memories/*` route was found in the audited `server.ts`.
+
+This is a source-level audit only. It does not mark any P9 acceptance row as passed and does not replace the verified-token, two-account, deployed-backend, or physical-device procedures above.
