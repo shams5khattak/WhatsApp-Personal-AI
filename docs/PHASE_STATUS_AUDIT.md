@@ -113,3 +113,12 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - Commit `a12f4c2116919e50859fae06371f317e29917f85` adds focused unit coverage for missing fields, each flag independently enabled, malformed values, and both flags explicitly enabled.
 - Commit `3403bcd748d66842079fb56bfdecd3b18facbe7a` wires the tested normalizer into `sanitizeIncomingContact()`.
 - CI for the resulting code commit is pending; do not treat the regression test as passed until the exact commit's backend workflow succeeds.
+
+
+### Explicit memory-consent revocation coverage (2026-12-22)
+
+- Source audit confirmed that production AI memory context is rebuilt from owner-scoped persisted contacts and memories. `buildTrustedPersistedMemoryScope()` includes a contact only when persisted `approved === true` and `memoryEnabled === true`; linked memories are then retained only for those trusted contacts.
+- Production `/api/memories/search` and `/api/memories/validate` also require the persisted contact to remain approved and memory-enabled. Firestore contact-memory create/update rules independently require active approval and consent.
+- Added an explicit regression test for a previously approved memory after its contact's `memoryEnabled` flag is revoked. It asserts that both the contact and its existing memory are absent from the AI memory scope.
+- This is logical exclusion, not deletion: existing memory documents remain stored unless separately deleted. Direct owner reads of Firestore `contactMemories` are still permitted by the current read rules; the audited guarantee is that these records do not enter production AI context or the protected memory search/validation endpoints while consent is revoked.
+- Test commit: `d7219b2283fee55655663fcc856ab87063e03328`. Exact-commit CI is pending.
