@@ -148,3 +148,29 @@ test('legacy contacts with missing approval or memory consent fail closed', () =
   assert.deepEqual(result.contacts, []);
   assert.deepEqual(result.memories, []);
 });
+
+
+import { normalizeIncomingContactConsent } from './validatedMemoryScope.ts';
+
+test('incoming contact consent normalization requires explicit boolean true', () => {
+  assert.deepEqual(normalizeIncomingContactConsent({}), {
+    approved: false,
+    memoryEnabled: false,
+  });
+  assert.deepEqual(normalizeIncomingContactConsent({ approved: true }), {
+    approved: true,
+    memoryEnabled: false,
+  });
+  assert.deepEqual(normalizeIncomingContactConsent({ memoryEnabled: true }), {
+    approved: false,
+    memoryEnabled: true,
+  });
+  assert.deepEqual(normalizeIncomingContactConsent({ approved: 'true', memoryEnabled: 1 }), {
+    approved: false,
+    memoryEnabled: false,
+  });
+  assert.deepEqual(normalizeIncomingContactConsent({ approved: true, memoryEnabled: true }), {
+    approved: true,
+    memoryEnabled: true,
+  });
+});
