@@ -124,3 +124,27 @@ test('memory extraction requires the exact persisted contact, verified owner, ap
   assert.equal(isEligibleForMemoryExtraction({ ...approvedContact, ownerId: 'another_owner' }, ownerId, approvedContact.id), false);
   assert.equal(isEligibleForMemoryExtraction(approvedContact, ownerId, 'different_contact'), false);
 });
+
+
+test('legacy contacts with missing approval or memory consent fail closed', () => {
+  const missingApproval = { ...approvedContact, id: 'contact_missing_approval' } as ContactRecord & { id: string };
+  delete (missingApproval as Partial<ContactRecord>).approved;
+  const missingConsent = { ...approvedContact, id: 'contact_missing_consent' } as ContactRecord & { id: string };
+  delete (missingConsent as Partial<ContactRecord>).memoryEnabled;
+
+  assert.equal(isEligibleForMemoryExtraction(missingApproval, ownerId, missingApproval.id), false);
+  assert.equal(isEligibleForMemoryExtraction(missingConsent, ownerId, missingConsent.id), false);
+
+  const result = buildTrustedPersistedMemoryScope(
+    requestedScope,
+    ownerId,
+    [missingApproval, missingConsent],
+    [
+      makeMemory({ id: 'memory_missing_approval', contactId: missingApproval.id }),
+      makeMemory({ id: 'memory_missing_consent', contactId: missingConsent.id }),
+    ],
+  );
+
+  assert.deepEqual(result.contacts, []);
+  assert.deepEqual(result.memories, []);
+});
