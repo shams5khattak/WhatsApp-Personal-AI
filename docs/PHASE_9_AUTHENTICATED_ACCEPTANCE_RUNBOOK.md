@@ -92,3 +92,9 @@ Do not merge the Draft PR, deploy, enable billing, publish/release the APK, or c
 The current source audit covered all three direct memory endpoints (`extract`, `validate`, `search`) and all three AI-handler call sites of `loadValidatedMemoryScope()`. In the Vercel path, contact approval and memory consent are resolved from the authenticated owner's persisted contact record; memory candidates/context are loaded from that owner's persisted memory collection and filtered through persisted approval/ownership checks. Client-supplied memory arrays remain local-development-only. No additional direct `/api/memories/*` route was found in the audited `server.ts`.
 
 This is a source-level audit only. It does not mark any P9 acceptance row as passed and does not replace the verified-token, two-account, deployed-backend, or physical-device procedures above.
+
+
+### Additional consent-default regression review (2026-12-22)
+
+- Source change `c6bf5bc513cfe00dcfe14e50e657dba732eb7e85` makes missing or non-boolean `memoryEnabled` default to `false` in incoming contact sanitization. This prevents incomplete contact payloads from being interpreted as explicit memory consent.
+- Existing missing-consent regression coverage exercises the shared persisted-scope eligibility rule. A dedicated test for this private server request sanitizer and CI for this exact commit are still outstanding; this item is not marked CI-verified.
