@@ -217,7 +217,9 @@ export function matchSenderToContact(params: {
 } {
   const { uid, senderName, senderPhone, contacts, mappings } = params;
   const senderKey = normalizeSenderKey(senderName, senderPhone);
-  const ownedContacts = contacts.filter((c) => c.ownerId === uid);
+  // Only explicitly approved contacts may participate in automatic sender matching.
+  // Pending/unapproved contacts remain unknown and require user confirmation.
+  const ownedContacts = contacts.filter((c) => c.ownerId === uid && c.approved);
 
   // 1. Explicit manual mapping check
   const savedMapping = mappings.get(senderKey);
@@ -888,6 +890,13 @@ export function updateCommunicationEventStatus(params: {
   priority?: CommunicationPriority;
 }): CommunicationEventRecord {
   const { uid, eventId, responseStatus, priority } = params;
+  if (responseStatus === 'responded') {
+    throw new CommunicationIntelligenceError(
+      'A response can only be confirmed after an explicitly approved reply is dispatched through WhatsApp RemoteInput.',
+      409,
+      'RESPONDED_REQUIRES_APPROVED_REPLY_DISPATCH',
+    );
+  }
   const store = getStore(uid);
   const idx = store.events.findIndex((e) => e.id === eventId && e.ownerId === uid);
   if (idx === -1) {
@@ -918,6 +927,7 @@ export function mapUnknownSenderToContact(params: {
 }): {
   mapping: ContactMappingRecord;
   updatedEventsCount: number;
+  updatedEvents: CommunicationEventRecord[];
 } {
   const { uid, senderName, senderPhone, contactId, contactName, status, contacts } = params;
   const cleanSender = safeTrim(senderName).slice(0, 100);
@@ -935,11 +945,18 @@ export function mapUnknownSenderToContact(params: {
       );
     }
     resolvedContact = contacts.find((c) => c.id === contactId && c.ownerId === uid);
-    if (!resolvedContact && !contactName) {
+    if (!resolvedContact) {
       throw new CommunicationIntelligenceError(
         'Referenced contact does not exist for this verified user.',
         404,
         'CONTACT_NOT_FOUND',
+      );
+    }
+    if (!resolvedContact.approved) {
+      throw new CommunicationIntelligenceError(
+        'This contact is not approved. Approve the contact before linking an unknown sender.',
+        403,
+        'CONTACT_NOT_APPROVED',
       );
     }
   }
@@ -963,10 +980,11 @@ export function mapUnknownSenderToContact(params: {
   store.mappings.set(senderKey, mapping);
 
   let updatedEventsCount = 0;
+  const updatedEvents: CommunicationEventRecord[] = [];
   store.events = store.events.map((ev) => {
     if (normalizeSenderKey(ev.senderName, ev.senderPhone) !== senderKey) return ev;
     updatedEventsCount += 1;
-    return {
+    const updatedEvent: CommunicationEventRecord = {
       ...ev,
       matchedContactId: mapping.contactId,
       matchedContactName:
@@ -976,9 +994,11 @@ export function mapUnknownSenderToContact(params: {
       requiresConfirmation: false,
       updatedAt: nowIso,
     };
+    updatedEvents.push(updatedEvent);
+    return updatedEvent;
   });
 
-  return { mapping, updatedEventsCount };
+  return { mapping, updatedEventsCount, updatedEvents };
 }
 
 function buildDeterministicReplyFallback(params: {
@@ -1251,11 +1271,37 @@ export function applySmartReplyAction(params: {
     );
   }
 
-  if (existing.status === 'sent_remote_input' || existing.status === 'rejected') {
+  if (
+    existing.status === 'sent_remote_input' ||
+    existing.status === 'rejected' ||
+    (existing.status === 'opened_intent' && action !== 'sent_remote_input')
+  ) {
     throw new CommunicationIntelligenceError(
-      `Draft is already in terminal state "${existing.status}" and cannot be modified.`,
+      `Draft is already in terminal state "${existing.status}" for this action and cannot be modified.`,
       409,
       'DRAFT_TERMINAL_STATE',
+    );
+  }
+
+  if (
+    (action === 'sent_remote_input' && !['approved', 'opened_intent'].includes(existing.status)) ||
+    (action === 'opened_intent' && existing.status !== 'approved')
+  ) {
+    throw new CommunicationIntelligenceError(
+      'The reply must be explicitly approved before dispatch or opening WhatsApp.',
+      409,
+      'DRAFT_APPROVAL_REQUIRED',
+    );
+  }
+
+  if (
+    existing.status === 'approved' &&
+    (action === 'edit' || action === 'save' || action === 'waiting_approval')
+  ) {
+    throw new CommunicationIntelligenceError(
+      'An approved reply cannot be edited or returned to the approval queue. Reject it and create a new draft instead.',
+      409,
+      'DRAFT_ALREADY_APPROVED',
     );
   }
 
@@ -1296,7 +1342,7 @@ export function applySmartReplyAction(params: {
   if (evIdx !== -1) {
     const ev = store.events[evIdx];
     const nextRespStatus: CommunicationResponseStatus =
-      nextStatus === 'sent_remote_input' || nextStatus === 'opened_intent' || nextStatus === 'approved'
+      nextStatus === 'sent_remote_input'
         ? 'responded'
         : nextStatus === 'waiting_approval'
           ? 'waiting_approval'
@@ -1591,14 +1637,27 @@ export function computeCommunicationDashboard(uid: string): CommunicationDashboa
   };
 }
 
+export function replaceCommunicationStoreFromClient(params: {
+  uid: string;
+  events?: unknown[];
+  drafts?: unknown[];
+  suggestions?: unknown[];
+  mappings?: unknown[];
+  summaries?: unknown[];
+}): void {
+  stores.delete(params.uid);
+  hydrateCommunicationStoreFromClient(params);
+}
+
 export function hydrateCommunicationStoreFromClient(params: {
   uid: string;
   events?: unknown[];
   drafts?: unknown[];
   suggestions?: unknown[];
   mappings?: unknown[];
+  summaries?: unknown[];
 }): void {
-  const { uid, events = [], drafts = [], suggestions = [], mappings = [] } = params;
+  const { uid, events = [], drafts = [], suggestions = [], mappings = [], summaries = [] } = params;
   const store = getStore(uid);
 
   if (Array.isArray(events)) {
@@ -1643,5 +1702,17 @@ export function hydrateCommunicationStoreFromClient(params: {
         store.mappings.set(m.senderKey, m);
       }
     }
+  }
+
+  if (Array.isArray(summaries)) {
+    for (const raw of summaries.slice(0, MAX_SUMMARIES_PER_USER)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const summary = raw as CommunicationSummaryRecord;
+      if (summary.ownerId === uid && summary.id && !store.summaries.some((item) => item.id === summary.id)) {
+        store.summaries.push(summary);
+      }
+    }
+    store.summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    store.summaries = store.summaries.slice(0, MAX_SUMMARIES_PER_USER);
   }
 }

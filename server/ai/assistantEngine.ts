@@ -49,6 +49,7 @@ import {
   type FetchLike,
   type UnifiedChatMessage,
 } from './providerRegistry.ts';
+import { persistProviderFailureEvent, persistProviderUsageEvent } from './quotaEventPersistence.ts';
 
 const VALID_INTENTS: ReadonlySet<AiIntentType> = new Set([
   'general_conversation',
@@ -728,15 +729,17 @@ Resolve unambiguous relative dates ("kal"/"tomorrow", "aaj"/"today") to YYYY-MM-
 
     const rawText = safeTrim(response.text) || '{}';
     if (options?.uid) {
-      recordProviderUsage({
+      const usageEvent = {
         uid: options.uid,
-        provider: 'gemini',
+        provider: 'gemini' as const,
         model: modelUsed,
         requestedModel: selectedModel,
         inputTokens: Math.max(1, Math.ceil(prompt.length / 4)),
         outputTokens: Math.max(1, Math.ceil(rawText.length / 4)),
         fallbackTriggered: modelUsed !== selectedModel,
-      });
+      };
+      recordProviderUsage(usageEvent);
+      await persistProviderUsageEvent(usageEvent);
     }
     const parsed = JSON.parse(rawText) as unknown;
     return sanitizeIntentAnalysis(parsed);
@@ -752,6 +755,14 @@ Resolve unambiguous relative dates ("kal"/"tomorrow", "aaj"/"today") to YYYY-MM-
     const classified = classifyGeminiError(err);
     if (options?.uid) {
       recordProviderFailure(options.uid, 'gemini', classified, selectedModel);
+      await persistProviderFailureEvent({
+        uid: options.uid,
+        provider: 'gemini',
+        message: classified.message,
+        code: classified.code,
+        statusCode: classified.statusCode,
+        requestedModel: selectedModel,
+      });
     }
     const canFallback =
       routingMode === 'automatic_free' ||
@@ -1171,17 +1182,20 @@ export async function runAssistantChat(params: {
       'I received your request, but could not generate a response text.';
     const replyText = sanitizeNoDevanagariReply(rawReply);
 
-    const estimatedCostUsd = uid
-      ? recordProviderUsage({
-          uid,
-          provider: 'gemini',
-          model: activeModelUsed,
-          requestedModel: selectedModel,
-          inputTokens: Math.max(1, Math.ceil((systemInstruction.length + message.length) / 4)),
-          outputTokens: Math.max(1, Math.ceil(replyText.length / 4)),
-          fallbackTriggered: activeModelUsed !== selectedModel,
-        })
-      : 0;
+    if (uid) {
+      const usageEvent = {
+        uid,
+        provider: 'gemini' as const,
+        model: activeModelUsed,
+        requestedModel: selectedModel,
+        inputTokens: Math.max(1, Math.ceil((systemInstruction.length + message.length) / 4)),
+        outputTokens: Math.max(1, Math.ceil(replyText.length / 4)),
+        fallbackTriggered: activeModelUsed !== selectedModel,
+      };
+      recordProviderUsage(usageEvent);
+      await persistProviderUsageEvent(usageEvent);
+    }
+    const estimatedCostUsd = 0;
 
     return {
       reply: replyText,
@@ -1223,6 +1237,14 @@ export async function runAssistantChat(params: {
     const classified = classifyGeminiError(err);
     if (uid) {
       recordProviderFailure(uid, 'gemini', classified, selectedModel);
+      await persistProviderFailureEvent({
+        uid,
+        provider: 'gemini',
+        message: classified.message,
+        code: classified.code,
+        statusCode: classified.statusCode,
+        requestedModel: selectedModel,
+      });
     }
     const canCrossFallback =
       functionExecutions.length === 0 &&
@@ -1677,17 +1699,20 @@ export async function runAssistantChatStream(params: {
       safeTrim(accumulatedText) || 'I received your request, but could not generate a response text.',
     );
 
-    const estimatedCostUsd = uid
-      ? recordProviderUsage({
-          uid,
-          provider: 'gemini',
-          model: activeModelUsed,
-          requestedModel: selectedModel,
-          inputTokens: Math.max(1, Math.ceil((systemInstruction.length + message.length) / 4)),
-          outputTokens: Math.max(1, Math.ceil(finalReply.length / 4)),
-          fallbackTriggered: activeModelUsed !== selectedModel,
-        })
-      : 0;
+    if (uid) {
+      const usageEvent = {
+        uid,
+        provider: 'gemini' as const,
+        model: activeModelUsed,
+        requestedModel: selectedModel,
+        inputTokens: Math.max(1, Math.ceil((systemInstruction.length + message.length) / 4)),
+        outputTokens: Math.max(1, Math.ceil(finalReply.length / 4)),
+        fallbackTriggered: activeModelUsed !== selectedModel,
+      };
+      recordProviderUsage(usageEvent);
+      await persistProviderUsageEvent(usageEvent);
+    }
+    const estimatedCostUsd = 0;
 
     return {
       reply: finalReply,
@@ -1729,6 +1754,14 @@ export async function runAssistantChatStream(params: {
     const classified = classifyGeminiError(err);
     if (uid) {
       recordProviderFailure(uid, 'gemini', classified, selectedModel);
+      await persistProviderFailureEvent({
+        uid,
+        provider: 'gemini',
+        message: classified.message,
+        code: classified.code,
+        statusCode: classified.statusCode,
+        requestedModel: selectedModel,
+      });
     }
     const canCrossFallback =
       !accumulatedText &&

@@ -783,6 +783,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         replyText: String,
     ) {
         viewModelScope.launch {
+            val liveStatus = try {
+                apiClient.getSystemStatus()
+            } catch (err: Exception) {
+                _uiState.update {
+                    it.copy(errorBanner = err.message ?: "Could not verify server safety status. Reply was not sent.")
+                }
+                return@launch
+            }
+            if (liveStatus.emergencyPause || vault.isDeviceRevoked()) {
+                _uiState.update {
+                    it.copy(errorBanner = if (liveStatus.emergencyPause) {
+                        "Emergency Pause is active on the server. Reply was blocked."
+                    } else {
+                        "This device has been revoked. Reply was blocked."
+                    })
+                }
+                return@launch
+            }
+
             val outcome = replyExecutor.executeApprovedReply(
                 notificationId = notification.id,
                 dedupKey = notification.dedupKey,
@@ -1004,6 +1023,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.update { it.copy(intelBusy = true, errorBanner = null, infoBanner = null) }
+            val liveStatus = try {
+                apiClient.getSystemStatus()
+            } catch (err: Exception) {
+                _uiState.update {
+                    it.copy(
+                        intelBusy = false,
+                        errorBanner = err.message ?: "Could not verify server safety status. Reply was not sent.",
+                    )
+                }
+                return@launch
+            }
+            if (liveStatus.emergencyPause || vault.isDeviceRevoked()) {
+                _uiState.update {
+                    it.copy(
+                        intelBusy = false,
+                        errorBanner = if (liveStatus.emergencyPause) {
+                            "Emergency Pause is active on the server. Reply was blocked."
+                        } else {
+                            "This device has been revoked. Reply was blocked."
+                        },
+                    )
+                }
+                return@launch
+            }
+
+            // Persist the user's explicit approval before any Android RemoteInput or
+            // WhatsApp fallback action. The backend rejects dispatch states without this gate.
+            try {
+                apiClient.executeSmartReplyDraftAction(draft.id, "approve", cleanText)
+            } catch (err: Exception) {
+                _uiState.update {
+                    it.copy(
+                        intelBusy = false,
+                        errorBanner = err.message ?: "Could not record reply approval. Reply was not sent.",
+                    )
+                }
+                return@launch
+            }
+
             val notifId = matchingNotif?.id ?: matchingEvent?.sourceNotificationId ?: draft.communicationEventId
             val dedupKey = matchingNotif?.dedupKey ?: matchingEvent?.dedupKey ?: draft.communicationEventId
             val packageName = matchingNotif?.packageName ?: matchingEvent?.packageName ?: "com.whatsapp"

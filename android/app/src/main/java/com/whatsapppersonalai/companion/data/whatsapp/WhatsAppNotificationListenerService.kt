@@ -3,8 +3,6 @@ package com.whatsapppersonalai.companion.data.whatsapp
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 import com.whatsapppersonalai.companion.core.network.BackendApiClient
 import com.whatsapppersonalai.companion.core.network.DeviceRevokedException
 import com.whatsapppersonalai.companion.core.network.EmergencyPauseException
@@ -49,7 +47,6 @@ class WhatsAppNotificationListenerService : NotificationListenerService() {
         if (!vault.isPaired() || vault.isDeviceRevoked()) return
         if (!vault.isListenerOptInEnabled() || vault.isEmergencyPauseCached()) return
 
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val extracted = WhatsAppNotificationParser.extractFromStatusBarNotification(sbn) ?: return
         val (event, capability) = extracted
 
@@ -67,46 +64,16 @@ class WhatsAppNotificationListenerService : NotificationListenerService() {
         serviceScope.launch {
             try {
                 apiClient.ingestNotifications(listOf(event))
-                writeNotificationToFirestore(uid, event)
             } catch (_: DeviceRevokedException) {
                 LiveReplyActionRegistry.clearAll()
             } catch (_: EmergencyPauseException) {
                 LiveReplyActionRegistry.clearAll()
             } catch (_: Exception) {
                 // Offline or transient network error: buffer notification safely (never auto-reply)
-                cache.enqueuePendingNotification(uid, event)
+                FirebaseAuth.getInstance().currentUser?.uid?.let { currentUid ->
+                    cache.enqueuePendingNotification(currentUid, event)
+                }
             }
-        }
-    }
-
-    private suspend fun writeNotificationToFirestore(
-        uid: String,
-        event: com.whatsapppersonalai.companion.core.network.OutboundWhatsAppNotification,
-    ) {
-        val firestore = FirebaseFirestore.getInstance()
-        val docId = "wa_${event.dedupKey.take(36)}"
-        val payload = hashMapOf<String, Any>(
-            "ownerId" to uid,
-            "deviceId" to vault.getOrCreateDeviceId(),
-            "packageName" to event.packageName,
-            "eventType" to event.eventType,
-            "senderName" to event.senderName,
-            "messageText" to event.messageText,
-            "isGroup" to event.isGroup,
-            "remoteInputAvailable" to event.remoteInputAvailable,
-            "actionStatus" to "captured",
-            "dedupKey" to event.dedupKey,
-            "receivedAt" to event.receivedAt,
-            "createdAt" to FieldValue.serverTimestamp(),
-        )
-        if (!event.senderPhone.isNullOrBlank()) {
-            payload["senderPhone"] = event.senderPhone
-        }
-        if (!event.conversationTitle.isNullOrBlank()) {
-            payload["conversationTitle"] = event.conversationTitle
-        }
-        runCatching {
-            firestore.collection("notificationEvents").document(docId).set(payload).await()
         }
     }
 

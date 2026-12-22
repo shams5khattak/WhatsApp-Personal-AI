@@ -56,6 +56,20 @@ function hashPairingCode(raw: string): string {
   return crypto.createHash('sha256').update(normalized).digest('hex');
 }
 
+export function assertDeviceRegistrationCapacity(
+  deviceId: string,
+  persistedDevices: readonly { id?: unknown }[],
+): void {
+  if (persistedDevices.some((device) => device.id === deviceId)) return;
+  if (persistedDevices.length >= MAX_DEVICES_PER_USER) {
+    throw new DeviceSecurityError(
+      'This account has reached the 25-device limit. Revoke an existing device before pairing another.',
+      409,
+      'DEVICE_LIMIT_REACHED',
+    );
+  }
+}
+
 export function isValidDeviceId(id: unknown): id is string {
   return typeof id === 'string' && id.length >= 1 && id.length <= 128 && /^[a-zA-Z0-9_\-]+$/.test(id);
 }
@@ -174,6 +188,7 @@ export function registerOrUpdateUserDevice(
     listenerActive?: unknown;
     pairingCode?: unknown;
   },
+  commitToStore = true,
 ): DeviceSummary {
   if (!isValidDeviceId(input.deviceId)) {
     throw new DeviceSecurityError(
@@ -258,7 +273,9 @@ export function registerOrUpdateUserDevice(
     lastSeenAt: nowIso,
   };
 
-  store.devices.set(input.deviceId, updated);
+  if (commitToStore) {
+    store.devices.set(input.deviceId, updated);
+  }
   return updated;
 }
 
@@ -347,6 +364,31 @@ export function getUserDevicesList(uid: string): DeviceSummary[] {
   return Array.from(store.devices.values()).sort(
     (a, b) => new Date(b.lastSeenAt).getTime() - new Date(a.lastSeenAt).getTime(),
   );
+}
+
+/** Requires a previously paired, active Android device for companion-only operations. */
+export function assertRegisteredAndroidDevice(uid: string, deviceId: string): void {
+  if (!isValidDeviceId(deviceId)) {
+    throw new DeviceSecurityError('A valid X-Device-Id header is required.', 400, 'INVALID_DEVICE_ID');
+  }
+  const device = getStore(uid).devices.get(deviceId);
+  if (!device) {
+    throw new DeviceSecurityError(
+      'This Android companion is not registered to this account. Pair it from the Web Console first.',
+      403,
+      'DEVICE_NOT_REGISTERED',
+    );
+  }
+  if (device.status === 'revoked') {
+    throw new DeviceSecurityError('This companion device has been revoked.', 403, 'DEVICE_REVOKED');
+  }
+  if (device.status !== 'active' || device.platform !== 'android') {
+    throw new DeviceSecurityError(
+      'Only an active, paired Android companion can submit this request.',
+      403,
+      'ANDROID_DEVICE_REQUIRED',
+    );
+  }
 }
 
 export function computeCompanionStatus(uid: string): {
@@ -545,10 +587,12 @@ export function recordNotificationActionResult(
   notificationId: string,
   actionStatus: NotificationActionStatus,
   remoteInputAvailable?: boolean,
+  expectedDeviceId?: string,
 ): WhatsAppNotificationEvent | null {
   const store = getStore(uid);
   const idx = store.notifications.findIndex((n) => n.id === notificationId);
   if (idx === -1) return null;
+  if (expectedDeviceId && store.notifications[idx]?.deviceId !== expectedDeviceId) return null;
   const updated: WhatsAppNotificationEvent = {
     ...store.notifications[idx],
     actionStatus,

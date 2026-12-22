@@ -64,6 +64,7 @@ import {
   saveVoiceSettingsDoc,
   syncUserProfileDoc,
   toggleContactMemoryDoc,
+  setContactApprovalDoc,
   updateContactMemoryDoc,
 } from './services/firestoreService';
 import { safeOptionalTrim, safeTrim } from './utils/safeString';
@@ -1957,6 +1958,23 @@ export default function App() {
     setPersistedLogs((prev) => [log, ...prev].slice(0, 80));
   };
 
+  const handleToggleContactApproval = async (contactId: string, approved: boolean) => {
+    if (!firebaseUser?.emailVerified) return;
+    await setContactApprovalDoc(firebaseUser.uid, contactId, approved);
+    const nextContacts = contacts.map((c) =>
+      c.id === contactId ? { ...c, approved, updatedAt: new Date().toISOString() } : c,
+    );
+    setContacts(nextContacts);
+    void syncCountsToBackend(nextContacts, memories);
+    const log = await appendActivityLogDoc(firebaseUser.uid, {
+      category: 'security',
+      action: approved ? 'Contact trust approved' : 'Contact trust revoked',
+      detail: `Contact ID: ${contactId}`,
+      actor: 'Web Console',
+    });
+    setPersistedLogs((prev) => [log, ...prev].slice(0, 80));
+  };
+
   const handleDeleteContact = async (contactId: string) => {
     if (!firebaseUser?.emailVerified) return;
     await deleteContactWithMemoriesDoc(firebaseUser.uid, contactId);
@@ -3425,6 +3443,47 @@ export default function App() {
     if (body.status) applyServerStatus(body.status);
   };
 
+  useEffect(() => {
+    if (
+      activeSection !== 'automation' ||
+      !firebaseUser?.emailVerified ||
+      status?.emergencyPause === true
+    ) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const reconcile = await authedFetch('/api/automations/reconcile', { method: 'POST' });
+        if (!reconcile.ok || cancelled) return;
+        const [automationResp, tasksResp, remindersResp] = await Promise.all([
+          authedFetch('/api/automations'),
+          authedFetch('/api/tasks'),
+          authedFetch('/api/reminders'),
+        ]);
+        if (cancelled) return;
+        if (automationResp.ok) {
+          const data = (await automationResp.json().catch(() => ({}))) as {
+            rules?: AutomationRuleRecord[];
+            executions?: AutomationExecutionRecord[];
+          };
+          if (Array.isArray(data.rules)) setAutomationRules(data.rules);
+          if (Array.isArray(data.executions)) setAutomationExecutions(data.executions);
+        }
+        if (tasksResp.ok) {
+          const data = (await tasksResp.json().catch(() => ({}))) as { tasks?: TaskRecord[] };
+          if (Array.isArray(data.tasks)) setTasks(data.tasks);
+        }
+        if (remindersResp.ok) {
+          const data = (await remindersResp.json().catch(() => ({}))) as { reminders?: ReminderRecord[] };
+          if (Array.isArray(data.reminders)) setReminders(data.reminders);
+        }
+      } catch {
+        // Scheduled reconciliation is best-effort on view entry; manual controls remain available.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeSection, firebaseUser?.uid, firebaseUser?.emailVerified, status?.emergencyPause]);
+
   const taskStats = computeLocalTaskStats(tasks);
   const plannerDashboard = computeLocalPlannerDashboard(
     tasks,
@@ -3665,6 +3724,7 @@ export default function App() {
                 onToggleAutoExtract={handleToggleAutoExtract}
                 onCreateContact={handleCreateContact}
                 onToggleContactMemory={handleToggleContactMemory}
+                onToggleContactApproval={handleToggleContactApproval}
                 onDeleteContact={handleDeleteContact}
                 onClearContactMemories={handleClearContactMemories}
                 onCreateMemory={handleCreateMemory}

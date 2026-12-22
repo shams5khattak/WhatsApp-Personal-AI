@@ -115,6 +115,10 @@ function evaluateDirtyDozenWrite(params: {
       'cloudflare',
       'openrouter',
     ]);
+    const isBoundedStringList = (value: unknown): value is string[] =>
+      Array.isArray(value) &&
+      value.length <= 5 &&
+      value.every((item) => typeof item === 'string' && item.length >= 1 && item.length <= 32);
     for (const k of Object.keys(incoming)) {
       if (!allowed.has(k)) return 'PERMISSION_DENIED';
     }
@@ -168,14 +172,24 @@ function evaluateDirtyDozenWrite(params: {
     }
     if (
       incoming.disabledProviders !== undefined &&
-      (!Array.isArray(incoming.disabledProviders) || incoming.disabledProviders.length > 5)
+      !isBoundedStringList(incoming.disabledProviders)
     ) {
+      return 'PERMISSION_DENIED';
+    }
+    if (incoming.disabledProviders !== undefined && incoming.disabledProviders.some(
+      (item) => !allowedProviders.has(String(item)),
+    )) {
       return 'PERMISSION_DENIED';
     }
     if (
       incoming.providerPriorityOrder !== undefined &&
-      (!Array.isArray(incoming.providerPriorityOrder) || incoming.providerPriorityOrder.length > 5)
+      !isBoundedStringList(incoming.providerPriorityOrder)
     ) {
+      return 'PERMISSION_DENIED';
+    }
+    if (incoming.providerPriorityOrder !== undefined && incoming.providerPriorityOrder.some(
+      (item) => !allowedProviders.has(String(item)),
+    )) {
       return 'PERMISSION_DENIED';
     }
     if (
@@ -332,12 +346,12 @@ function evaluateDirtyDozenWrite(params: {
   }
 
   if (collection === 'devices') {
+    // New device registration is performed only by the trusted backend after pairing validation.
+    if (!existing) return 'PERMISSION_DENIED';
     if (incoming.platform !== 'web' && incoming.platform !== 'android') return 'PERMISSION_DENIED';
     if (incoming.status !== 'active' && incoming.status !== 'revoked') return 'PERMISSION_DENIED';
-    if (!existing && incoming.status !== 'active') return 'PERMISSION_DENIED';
-    if (existing && existing.status === 'revoked') return 'PERMISSION_DENIED';
+    if (existing.status === 'revoked') return 'PERMISSION_DENIED';
     if (incoming.lastSeenAt !== REQUEST_TIME) return 'PERMISSION_DENIED';
-    if (!existing && incoming.createdAt !== REQUEST_TIME) return 'PERMISSION_DENIED';
     return 'ALLOWED';
   }
 
@@ -386,7 +400,10 @@ function evaluateDirtyDozenWrite(params: {
     ) {
       return 'PERMISSION_DENIED';
     }
+    if (incoming.responseStatus === 'responded') return 'PERMISSION_DENIED';
     if (existing) {
+      // The trusted backend alone may confirm a response; clients cannot forge or undo it.
+      if (existing.responseStatus === 'responded') return 'PERMISSION_DENIED';
       if (
         incoming.sourceNotificationId !== existing.sourceNotificationId ||
         incoming.dedupKey !== existing.dedupKey ||
@@ -444,7 +461,16 @@ function evaluateDirtyDozenWrite(params: {
       }
       return 'ALLOWED';
     }
-    if (existing.status === 'sent_remote_input' || existing.status === 'rejected') {
+    // Approval and dispatch are trusted backend-only state transitions.
+    if (
+      existing.status === 'approved' ||
+      existing.status === 'sent_remote_input' ||
+      existing.status === 'opened_intent' ||
+      existing.status === 'rejected' ||
+      incoming.status === 'approved' ||
+      incoming.status === 'sent_remote_input' ||
+      incoming.status === 'opened_intent'
+    ) {
       return 'PERMISSION_DENIED';
     }
     if (
@@ -958,6 +984,24 @@ function run(): void {
     ['and_userB_1', { ownerId: 'userB', status: 'active' }],
   ]);
 
+  // Client cannot create an active Android device without server-side pairing validation.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'devices',
+      docId: 'and_forged_1',
+      auth: { uid: 'userA', emailVerified: true },
+      incoming: {
+        ownerId: 'userA',
+        deviceName: 'Forged Android',
+        platform: 'android',
+        status: 'active',
+        createdAt: REQUEST_TIME,
+        lastSeenAt: REQUEST_TIME,
+      },
+    }),
+    'PERMISSION_DENIED',
+  );
+
   // Revoked device cannot reactivate
   assert.equal(
     evaluateDirtyDozenWrite({
@@ -1138,6 +1182,138 @@ function run(): void {
     'PERMISSION_DENIED',
   );
 
+  // Client-created events cannot claim they have already been responded to.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'communicationEvents',
+      docId: 'comm_created_as_responded',
+      auth: { uid: 'userA', emailVerified: true },
+      incoming: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_0',
+        dedupKey: 'dedup_0',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'responded',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+
+  // Clients cannot forge a confirmed communication response or downgrade one.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'communicationEvents',
+      docId: 'comm_forged_response',
+      auth: { uid: 'userA', emailVerified: true },
+      existing: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_1',
+        dedupKey: 'dedup_1',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'waiting_approval',
+        createdAt: REQUEST_TIME,
+      },
+      incoming: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_1',
+        dedupKey: 'dedup_1',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'responded',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'communicationEvents',
+      docId: 'comm_undo_response',
+      auth: { uid: 'userA', emailVerified: true },
+      existing: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_2',
+        dedupKey: 'dedup_2',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'responded',
+        createdAt: REQUEST_TIME,
+      },
+      incoming: {
+        ownerId: 'userA',
+        sourceNotificationId: 'notif_2',
+        dedupKey: 'dedup_2',
+        packageName: 'com.whatsapp',
+        eventType: 'message',
+        responseStatus: 'needs_response',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+
+  // Client writes cannot forge an approval state or a successful dispatch state.
+  for (const protectedStatus of ['approved', 'sent_remote_input', 'opened_intent']) {
+    assert.equal(
+      evaluateDirtyDozenWrite({
+        collection: 'smartReplyDrafts',
+        docId: 'draft_client_forgery',
+        auth: { uid: 'userA', emailVerified: true },
+        existing: {
+          ownerId: 'userA',
+          communicationEventId: 'comm_approval',
+          status: 'waiting_approval',
+          createdAt: REQUEST_TIME,
+        },
+        incoming: {
+          ownerId: 'userA',
+          communicationEventId: 'comm_approval',
+          tone: 'formal',
+          status: protectedStatus,
+          createdAt: REQUEST_TIME,
+          updatedAt: REQUEST_TIME,
+        },
+        contactsStore: contacts,
+      }),
+      'PERMISSION_DENIED',
+      `Client must not set smart reply status to ${protectedStatus}`,
+    );
+  }
+
+  // Once approved, a client cannot downgrade the draft back to an editable state.
+  assert.equal(
+    evaluateDirtyDozenWrite({
+      collection: 'smartReplyDrafts',
+      docId: 'draft_approved_locked',
+      auth: { uid: 'userA', emailVerified: true },
+      existing: {
+        ownerId: 'userA',
+        communicationEventId: 'comm_approved',
+        status: 'approved',
+        createdAt: REQUEST_TIME,
+      },
+      incoming: {
+        ownerId: 'userA',
+        communicationEventId: 'comm_approved',
+        tone: 'formal',
+        status: 'waiting_approval',
+        createdAt: REQUEST_TIME,
+        updatedAt: REQUEST_TIME,
+      },
+      contactsStore: contacts,
+    }),
+    'PERMISSION_DENIED',
+  );
+
   // Reject terminal reversal on smartReplyDrafts once sent_remote_input
   assert.equal(
     evaluateDirtyDozenWrite({
@@ -1244,6 +1420,32 @@ function run(): void {
     }),
     'ALLOWED',
   );
+
+  // Every provider list entry must be a bounded string from the approved free-provider registry.
+  const providerListBase = {
+    ownerId: 'userA',
+    theme: 'luxury_obsidian',
+    updatedAt: REQUEST_TIME,
+  };
+  for (const [field, invalidValue] of [
+    ['disabledProviders', ['gemini', 'xai-grok']],
+    ['disabledProviders', ['gemini', 42]],
+    ['disabledProviders', ['gemini', 'x'.repeat(33)]],
+    ['providerPriorityOrder', ['gemini', 'nvidia']],
+    ['providerPriorityOrder', ['gemini', null]],
+    ['providerPriorityOrder', ['gemini', 'x'.repeat(33)]],
+  ] as const) {
+    assert.equal(
+      evaluateDirtyDozenWrite({
+        collection: 'userSettings',
+        docId: 'userA',
+        auth: { uid: 'userA', emailVerified: true },
+        incoming: { ...providerListBase, [field]: invalidValue },
+      }),
+      'PERMISSION_DENIED',
+      `${field} must reject invalid entries at every index`,
+    );
+  }
 
   // Reject ghost API key secret, paid xai-grok or removed legacy providers, freeOnlyMode=false, or non-zero spend cap
   assert.equal(

@@ -1080,7 +1080,7 @@ export async function loadUserContacts(uid: string): Promise<ContactRecord[]> {
         displayName: String(data.displayName || 'Contact'),
         contactType: sanitizeContactType(data.contactType),
         phoneNumber: typeof data.phoneNumber === 'string' ? data.phoneNumber : null,
-        approved: typeof data.approved === 'boolean' ? data.approved : true,
+        approved: typeof data.approved === 'boolean' ? data.approved : false,
         memoryEnabled: typeof data.memoryEnabled === 'boolean' ? data.memoryEnabled : true,
         lastInteractionAt:
           typeof data.lastInteractionAt === 'string' ? data.lastInteractionAt : null,
@@ -1158,6 +1158,22 @@ export async function updateContactDoc(
       contactType: sanitizeContactType(patch.contactType),
       phoneNumber: cleanPhone ? cleanPhone : deleteField(),
       memoryEnabled: Boolean(patch.memoryEnabled),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setContactApprovalDoc(
+  _uid: string,
+  contactId: string,
+  approved: boolean,
+): Promise<void> {
+  const path = `contacts/${contactId}`;
+  try {
+    await updateDoc(doc(db, 'contacts', contactId), {
+      approved: Boolean(approved),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1542,6 +1558,8 @@ export async function saveCommunicationEventDoc(
   uid: string,
   event: CommunicationEventRecord,
 ): Promise<void> {
+  // A confirmed response is written only by the trusted backend after RemoteInput dispatch.
+  if (event.responseStatus === 'responded') return;
   const safeId = sanitizeSafeId(event.id);
   const path = `communicationEvents/${safeId}`;
   const ref = doc(db, 'communicationEvents', safeId);
@@ -1601,11 +1619,9 @@ export async function saveCommunicationEventDoc(
         packageName: sanitizePackageName(event.packageName),
         callType: 'missed' as const,
         status:
-          event.responseStatus === 'responded'
-            ? ('responded' as const)
-            : event.responseStatus === 'dismissed'
-              ? ('dismissed' as const)
-              : ('missed' as const),
+          event.responseStatus === 'dismissed'
+            ? ('dismissed' as const)
+            : ('missed' as const),
         priority: sanitizeCommPriority(event.priority),
         receivedAt: event.receivedAt.slice(0, 40),
         updatedAt: serverTimestamp(),
@@ -1665,6 +1681,10 @@ export async function saveSmartReplyDraftDoc(
   uid: string,
   draft: SmartReplyDraftRecord,
 ): Promise<void> {
+  // Protected lifecycle states are persisted by the authenticated Admin API only.
+  if (['approved', 'sent_remote_input', 'opened_intent', 'rejected'].includes(draft.status)) {
+    return;
+  }
   const safeId = sanitizeSafeId(draft.id);
   const path = `smartReplyDrafts/${safeId}`;
   const ref = doc(db, 'smartReplyDrafts', safeId);

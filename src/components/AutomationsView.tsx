@@ -321,6 +321,9 @@ export function AutomationsView({
                     <span>Runs: {rule.runCount}</span>
                     <span>Dedup: {rule.dedupWindowMinutes}m</span>
                     <span>Max retries: {rule.maxRetries}</span>
+                    {(rule.triggerType === 'scheduled_routine' || rule.triggerType === 'daily_digest') && (
+                      <span>Daily: {rule.scheduleCronOrTime || 'Time not configured'} ({rule.timezone})</span>
+                    )}
                     {rule.quietHoursStart && rule.quietHoursEnd && (
                       <span>
                         Quiet: {rule.quietHoursStart}–{rule.quietHoursEnd}
@@ -542,6 +545,25 @@ export function AutomationsView({
                   </select>
                 </div>
               </div>
+
+              {(triggerType === 'scheduled_routine' || triggerType === 'daily_digest') && (
+                <div className="rounded-xl border lux-border lux-surface-elevated p-3 space-y-1.5">
+                  <label htmlFor="auto-schedule" className="block text-xs font-medium lux-text">
+                    Daily Run Time ({detectedTz})
+                  </label>
+                  <input
+                    id="auto-schedule"
+                    type="time"
+                    required
+                    value={scheduleCronOrTime}
+                    onChange={(e) => setScheduleCronOrTime(e.target.value)}
+                    className="w-full h-10 rounded-lg border lux-border lux-surface px-3 text-xs lux-text"
+                  />
+                  <p className="text-[11px] lux-muted">
+                    Runs once per local calendar day at or after this time when the scheduler checks for due work.
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">

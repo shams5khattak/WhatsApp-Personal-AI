@@ -137,6 +137,32 @@ function isTime24(val: unknown): val is string {
   return typeof val === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(val.trim());
 }
 
+function normalizeAutomationSchedule(triggerType: AutomationTriggerType, raw: unknown): string | null {
+  if (triggerType !== 'scheduled_routine' && triggerType !== 'daily_digest') return null;
+  if (!isTime24(raw)) {
+    throw new PlannerError(
+      'Scheduled routines and daily digests require a local HH:MM time.',
+      400,
+      'INVALID_AUTOMATION_SCHEDULE',
+    );
+  }
+  return raw.trim();
+}
+
+/** Daily schedule semantics: due at or after the configured local time, once per local calendar day. */
+export function isAutomationScheduleDue(rule: AutomationRuleRecord, nowMs = Date.now()): boolean {
+  if (!rule.enabled || (rule.triggerType !== 'scheduled_routine' && rule.triggerType !== 'daily_digest')) {
+    return false;
+  }
+  if (!isTime24(rule.scheduleCronOrTime) || !Number.isFinite(nowMs)) return false;
+  const localNow = getLocalDateAndTime(nowMs, rule.timezone);
+  if (localNow.time < rule.scheduleCronOrTime) return false;
+  if (!rule.lastRunAt) return true;
+  const lastRunMs = Date.parse(rule.lastRunAt);
+  if (!Number.isFinite(lastRunMs)) return true;
+  return getLocalDateAndTime(lastRunMs, rule.timezone).date !== localNow.date;
+}
+
 function validIdOrNull(val: unknown): string | null {
   const s = safeTrim(val, 128);
   return s && /^[a-zA-Z0-9_\-]+$/.test(s) ? s : null;
@@ -1005,6 +1031,17 @@ export function createAutomationRule(
   }
 
   const actionType = input.actionType as AutomationActionType;
+  const triggerType = input.triggerType as AutomationTriggerType;
+  if (
+    (triggerType === 'scheduled_routine' || triggerType === 'daily_digest') &&
+    actionType === 'prepare_whatsapp_reply_draft'
+  ) {
+    throw new PlannerError(
+      'Scheduled automations cannot prepare WhatsApp replies without a source message event.',
+      400,
+      'SCHEDULED_ACTION_REQUIRES_EVENT',
+    );
+  }
   // Critical safety rule: WhatsApp message replies MUST ALWAYS require explicit user approval
   const requiresUserApproval =
     actionType === 'prepare_whatsapp_reply_draft'
@@ -1065,7 +1102,7 @@ export function createAutomationRule(
       0,
       Math.min(10080, Math.floor(Number(input.dedupWindowMinutes ?? 15))),
     ),
-    scheduleCronOrTime: safeTrim(input.scheduleCronOrTime, 40) || null,
+    scheduleCronOrTime: normalizeAutomationSchedule(input.triggerType as AutomationTriggerType, input.scheduleCronOrTime),
     timezone: normalizeTimezone(input.timezone),
     lastRunAt: null,
     lastStatus: 'never_run',
@@ -1129,6 +1166,22 @@ export function updateAutomationRule(
   const nextAction = VALID_ACTION_TYPES.has(patch.actionType as AutomationActionType)
     ? (patch.actionType as AutomationActionType)
     : existing.actionType;
+  const nextTrigger = VALID_TRIGGER_TYPES.has(patch.triggerType as AutomationTriggerType)
+    ? (patch.triggerType as AutomationTriggerType)
+    : existing.triggerType;
+  const nextSchedule = patch.scheduleCronOrTime !== undefined
+    ? normalizeAutomationSchedule(nextTrigger, patch.scheduleCronOrTime)
+    : normalizeAutomationSchedule(nextTrigger, existing.scheduleCronOrTime);
+  if (
+    (nextTrigger === 'scheduled_routine' || nextTrigger === 'daily_digest') &&
+    nextAction === 'prepare_whatsapp_reply_draft'
+  ) {
+    throw new PlannerError(
+      'Scheduled automations cannot prepare WhatsApp replies without a source message event.',
+      400,
+      'SCHEDULED_ACTION_REQUIRES_EVENT',
+    );
+  }
 
   const updated: AutomationRuleRecord = {
     ...existing,
@@ -1136,9 +1189,7 @@ export function updateAutomationRule(
     description:
       patch.description !== undefined ? safeTrim(patch.description, 400) : existing.description,
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : existing.enabled,
-    triggerType: VALID_TRIGGER_TYPES.has(patch.triggerType as AutomationTriggerType)
-      ? (patch.triggerType as AutomationTriggerType)
-      : existing.triggerType,
+    triggerType: nextTrigger,
     conditionSenderMatch:
       patch.conditionSenderMatch !== undefined
         ? safeTrim(patch.conditionSenderMatch, 100) || null
@@ -1190,6 +1241,7 @@ export function updateAutomationRule(
       patch.dedupWindowMinutes !== undefined
         ? Math.max(0, Math.min(10080, Math.floor(Number(patch.dedupWindowMinutes) || 0)))
         : existing.dedupWindowMinutes,
+    scheduleCronOrTime: nextSchedule,
     timezone: patch.timezone !== undefined ? normalizeTimezone(patch.timezone) : existing.timezone,
     updatedAt: new Date().toISOString(),
   };
@@ -1542,6 +1594,18 @@ export function buildPlannerDashboard(
     aiInsights,
     emergencyPause,
   };
+}
+
+/** Replaces a user's in-memory planner snapshot from their trusted persistence source. */
+export function replacePlannerStoreFromClient(params: {
+  uid: string;
+  tasks?: unknown[];
+  reminders?: unknown[];
+  automationRules?: unknown[];
+  automationExecutions?: unknown[];
+}): void {
+  stores.delete(params.uid);
+  hydratePlannerStoreFromClient(params);
 }
 
 export function hydratePlannerStoreFromClient(params: {

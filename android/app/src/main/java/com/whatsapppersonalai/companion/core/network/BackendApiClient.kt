@@ -35,7 +35,12 @@ class BackendApiClient(
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    private fun baseUrl(): String = vault.getBackendUrl()
+    private fun baseUrl(): String = vault.getBackendUrl().takeIf { it.isNotBlank() }
+        ?: throw BackendApiException(
+            0,
+            "BACKEND_NOT_CONFIGURED",
+            "Set the public backend HTTPS URL in Pairing & Setup before connecting this device.",
+        )
 
     private fun parseErrorAndThrow(statusCode: Int, rawBody: String): Nothing {
         val parsed = runCatching { JSONObject(rawBody) }.getOrNull()
@@ -920,6 +925,18 @@ data class ProviderTestResponse(
         httpClient.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) parseErrorAndThrow(response.code, body)
+        }
+    }
+
+    suspend fun reconcileScheduledAutomations(): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${baseUrl()}/api/automations/reconcile")
+            .post("{}".toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) parseErrorAndThrow(response.code, body)
+            JSONObject(body)
         }
     }
 

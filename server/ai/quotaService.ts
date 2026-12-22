@@ -256,6 +256,10 @@ export function getOrCreateUserAiState(uid: string): UserAiState {
   return entry;
 }
 
+export function replaceUserAiState(uid: string, state: UserAiState): void {
+  userAiStore.set(uid, structuredClone(state));
+}
+
 export function resetProviderStoreForTests(uid?: string): void {
   if (uid) {
     userAiStore.delete(uid);
@@ -715,8 +719,8 @@ export function recordProviderFailure(
   }
 }
 
-export function setUserAiPreferences(
-  uid: string,
+export function applyUserAiPreferencesToState(
+  state: UserAiState,
   patch: Partial<{
     aiProvider: unknown;
     aiModel: unknown;
@@ -730,8 +734,8 @@ export function setUserAiPreferences(
   }>,
   assertEligibleFn: (providerInput: unknown, modelId?: string | null) => void,
 ): AiProviderPreferences {
-  const state = getOrCreateUserAiState(uid);
-  const current = state.preferences;
+  const currentState = state;
+  const current = currentState.preferences;
 
   if (patch.freeOnlyMode === false) {
     throw new ProviderServiceError(
@@ -912,8 +916,8 @@ export function setUserAiPreferences(
     monthlySpendLimitUsd: 0,
     updatedAt: new Date().toISOString(),
   };
-  state.preferences = updated;
-  state.usage.provider = nextProvider;
+  currentState.preferences = updated;
+  currentState.usage.provider = nextProvider;
   state.usage.model = nextModel;
   state.usage.routingMode = nextRoutingMode;
   state.usage.allowThirdPartyProviders = nextAllowThirdParty;
@@ -926,6 +930,25 @@ export function setUserAiPreferences(
     disabledProviders: [...updated.disabledProviders],
     providerPriorityOrder: [...updated.providerPriorityOrder],
   };
+
+}
+
+export function setUserAiPreferences(
+  uid: string,
+  patch: Partial<{
+    aiProvider: unknown;
+    aiModel: unknown;
+    routingMode: unknown;
+    allowProviderFallback: unknown;
+    disabledProviders: unknown;
+    providerPriorityOrder: unknown;
+    allowThirdPartyProviders: unknown;
+    freeOnlyMode: unknown;
+    monthlySpendLimitUsd: unknown;
+  }>,
+  assertEligibleFn: (providerInput: unknown, modelId?: string | null) => void,
+): AiProviderPreferences {
+  return applyUserAiPreferencesToState(getOrCreateUserAiState(uid), patch, assertEligibleFn);
 }
 
 export function hydrateUserAiPreferencesFromPersisted(

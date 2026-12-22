@@ -8,6 +8,7 @@ import com.whatsapppersonalai.companion.BuildConfig
 import com.whatsapppersonalai.companion.core.theme.CustomMobileThemePreset
 import com.whatsapppersonalai.companion.core.theme.LuxuryThemeId
 import com.whatsapppersonalai.companion.core.theme.MobileColorOverrides
+import java.net.URI
 import java.util.UUID
 
 /**
@@ -78,19 +79,35 @@ class CompanionVault(private val vault: KeyValueVault) {
 
     fun getBackendUrl(): String {
         val saved = vault.getString(KEY_BACKEND_URL)?.trim()?.trimEnd('/')
-        return if (!saved.isNullOrBlank() && saved.startsWith("https://")) {
-            saved
-        } else {
-            BuildConfig.DEFAULT_BACKEND_URL.trimEnd('/')
+        if (!saved.isNullOrBlank()) {
+            if (isAllowedBackendUrl(saved)) return saved
+            vault.remove(KEY_BACKEND_URL)
         }
+        return BuildConfig.DEFAULT_BACKEND_URL.trim().trimEnd()
     }
 
     fun setBackendUrl(url: String) {
         val clean = url.trim().trimEnd('/')
-        require(clean.startsWith("https://") || clean.startsWith("http://10.0.2.2")) {
-            "Backend URL must use HTTPS (or http://10.0.2.2 for local Android emulator testing)."
+        require(isAllowedBackendUrl(clean)) {
+            "Backend URL must be a valid HTTPS origin (or http://10.0.2.2 for local Android emulator testing)."
         }
         vault.putString(KEY_BACKEND_URL, clean)
+    }
+
+    private fun isAllowedBackendUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        val parsed = runCatching { URI(url) }.getOrNull() ?: return false
+        val isSecureHttps = parsed.scheme.equals("https", ignoreCase = true) &&
+            !parsed.host.isNullOrBlank() && parsed.userInfo == null
+        val isLocalEmulator = parsed.scheme.equals("http", ignoreCase = true) &&
+            parsed.host == "10.0.2.2" && parsed.userInfo == null
+        val isProtectedAiStudioPreview = parsed.host.equals(
+            "ais-dev-64boqlv3wgjqlmnoty5v62-235028579549.asia-southeast1.run.app",
+            ignoreCase = true,
+        )
+        return !isProtectedAiStudioPreview && (isSecureHttps || isLocalEmulator) &&
+            parsed.rawQuery == null && parsed.rawFragment == null &&
+            parsed.rawPath.orEmpty().let { it.isEmpty() || it == "/" }
     }
 
     fun getDeviceNickname(): String =

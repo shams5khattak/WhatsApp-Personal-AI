@@ -336,7 +336,7 @@ export async function extractMemoryCandidates(params: {
     throw new Error('Cross-user contact access denied.');
   }
 
-  if (!contact.memoryEnabled) {
+  if (!contact.approved || !contact.memoryEnabled) {
     return {
       contactId: contact.id,
       candidates: [],
@@ -709,7 +709,7 @@ export function retrieveContactContextForQuery(params: {
   }
 
   const targetContact = matchedContacts[0];
-  if (!targetContact.memoryEnabled) {
+  if (!targetContact.approved || !targetContact.memoryEnabled) {
     return {
       meta: {
         status: 'disabled',

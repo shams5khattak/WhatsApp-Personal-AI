@@ -35,10 +35,28 @@ service cloud.firestore {
       return lang is string && lang in ['auto', 'en', 'ur', 'roman-ur'];
     }
 
+    function isValidStringListItem(arr, index, maxItemLen) {
+      return arr.size() <= index
+        || (arr[index] is string && arr[index].size() >= 1 && arr[index].size() <= maxItemLen);
+    }
+
     function isBoundedStringList(arr, maxCount, maxItemLen) {
       return arr is list
         && arr.size() <= maxCount
-        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= maxItemLen));
+        && isValidStringListItem(arr, 0, maxItemLen)
+        && isValidStringListItem(arr, 1, maxItemLen)
+        && isValidStringListItem(arr, 2, maxItemLen)
+        && isValidStringListItem(arr, 3, maxItemLen)
+        && isValidStringListItem(arr, 4, maxItemLen);
+    }
+
+    function isAllowedFreeProviderList(arr) {
+      return isBoundedStringList(arr, 5, 32)
+        && (arr.size() <= 0 || arr[0] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 1 || arr[1] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 2 || arr[2] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 3 || arr[3] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter'])
+        && (arr.size() <= 4 || arr[4] in ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter']);
     }
 
     // 3. Entity Validation Blueprints
@@ -162,8 +180,8 @@ service cloud.firestore {
         && (!('aiModel' in data) || (data.aiModel is string && data.aiModel.size() >= 1 && data.aiModel.size() <= 120))
         && (!('aiRoutingMode' in data) || (data.aiRoutingMode is string && data.aiRoutingMode in ['manual', 'automatic_free']))
         && (!('allowProviderFallback' in data) || data.allowProviderFallback is bool)
-        && (!('disabledProviders' in data) || isBoundedStringList(data.disabledProviders, 5, 32))
-        && (!('providerPriorityOrder' in data) || isBoundedStringList(data.providerPriorityOrder, 5, 32))
+        && (!('disabledProviders' in data) || isAllowedFreeProviderList(data.disabledProviders))
+        && (!('providerPriorityOrder' in data) || isAllowedFreeProviderList(data.providerPriorityOrder))
         && (!('allowThirdPartyProviders' in data) || data.allowThirdPartyProviders is bool)
         && (!('freeOnlyMode' in data) || data.freeOnlyMode == true)
         && (!('monthlySpendLimitUsd' in data) || ((data.monthlySpendLimitUsd is int || data.monthlySpendLimitUsd is float) && data.monthlySpendLimitUsd >= 0.0 && data.monthlySpendLimitUsd <= 0.0))
@@ -226,7 +244,8 @@ service cloud.firestore {
           'pairedAt',
           'revokedAt',
           'lastSeenAt',
-          'createdAt'
+          'createdAt',
+          'updatedAt'
         ])
         && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
         && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 80
@@ -240,7 +259,8 @@ service cloud.firestore {
         && (!('pairedAt' in data) || (data.pairedAt is string && data.pairedAt.size() <= 40))
         && (!('revokedAt' in data) || (data.revokedAt is string && data.revokedAt.size() <= 40))
         && data.lastSeenAt is timestamp
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidConversationEvent(data) {
@@ -1029,12 +1049,9 @@ service cloud.firestore {
     match /devices/{deviceId} {
       allow get: if isValidId(deviceId) && isVerifiedUser() && (resource == null || existing().ownerId == request.auth.uid);
       allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
-      allow create: if isVerifiedUser()
-        && isValidId(deviceId)
-        && isValidDeviceRecord(incoming())
-        && incoming().status == 'active'
-        && incoming().createdAt == request.time
-        && incoming().lastSeenAt == request.time;
+      // Device registration is server-only: Admin SDK writes bypass rules after pairing-code validation.
+      // Client-created active Android records would bypass the single-use pairing-code gate.
+      allow create: if false;
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(deviceId)
         && isValidDeviceRecord(incoming())
@@ -1125,7 +1142,9 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
-        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid;
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.memoryEnabled == true;
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(memoryId)
         && isValidContactMemory(incoming())
@@ -1133,6 +1152,10 @@ service cloud.firestore {
         && incoming().contactId == existing().contactId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.memoryEnabled == true
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'category',
@@ -1215,6 +1238,7 @@ service cloud.firestore {
         && isValidCommunicationEvent(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && incoming().responseStatus != 'responded'
         && (!('matchedContactId' in incoming())
           || (exists(/databases/$(database)/documents/contacts/$(incoming().matchedContactId))
             && get(/databases/$(database)/documents/contacts/$(incoming().matchedContactId)).data.ownerId == request.auth.uid));
@@ -1227,6 +1251,9 @@ service cloud.firestore {
         && incoming().packageName == existing().packageName
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        // The backend alone may confirm a response after the approved reply lifecycle.
+        && existing().responseStatus != 'responded'
+        && incoming().responseStatus != 'responded'
         && (!('matchedContactId' in incoming())
           || (exists(/databases/$(database)/documents/contacts/$(incoming().matchedContactId))
             && get(/databases/$(database)/documents/contacts/$(incoming().matchedContactId)).data.ownerId == request.auth.uid))
@@ -1272,7 +1299,10 @@ service cloud.firestore {
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(draftId)
         && isValidSmartReplyDraft(incoming())
-        && !(existing().status in ['sent_remote_input', 'rejected'])
+        // Approval and dispatch transitions are backend-only (Admin SDK).
+        // A client must never be able to forge approval or claim a reply was sent.
+        && !(existing().status in ['approved', 'sent_remote_input', 'opened_intent', 'rejected'])
+        && !(incoming().status in ['approved', 'sent_remote_input', 'opened_intent'])
         && incoming().ownerId == existing().ownerId
         && incoming().communicationEventId == existing().communicationEventId
         && incoming().createdAt == existing().createdAt
@@ -1320,7 +1350,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (incoming().status != 'confirmed'
           || (exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
-            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid));
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true));
       allow update: if isVerifiedOwner(existing().ownerId)
         && isValidId(mappingId)
         && isValidContactMapping(incoming())
@@ -1330,7 +1361,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (incoming().status != 'confirmed'
           || (exists(/databases/$(database)/documents/contacts/$(incoming().contactId))
-            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid))
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.approved == true))
         && incoming().diff(existing()).affectedKeys().hasOnly(['contactId', 'phoneNumber', 'status', 'updatedAt']);
       allow delete: if isValidId(mappingId) && isVerifiedOwner(existing().ownerId);
     }

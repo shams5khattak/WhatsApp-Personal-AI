@@ -211,6 +211,7 @@ interface SectionViewsProps {
     phoneNumber: string | null;
   }) => Promise<ContactRecord>;
   onToggleContactMemory: (contactId: string, enabled: boolean) => Promise<void>;
+  onToggleContactApproval: (contactId: string, approved: boolean) => Promise<void>;
   onDeleteContact: (contactId: string) => Promise<void>;
   onClearContactMemories: (contactId: string) => Promise<void>;
   onCreateMemory: (
@@ -439,6 +440,7 @@ export function SectionViews({
   onToggleAutoExtract,
   onCreateContact,
   onToggleContactMemory,
+  onToggleContactApproval,
   onDeleteContact,
   onClearContactMemories,
   onCreateMemory,
@@ -652,6 +654,7 @@ export function SectionViews({
         onToggleAutoExtract={onToggleAutoExtract}
         onCreateContact={onCreateContact}
         onToggleContactMemory={onToggleContactMemory}
+        onToggleContactApproval={onToggleContactApproval}
         onDeleteContact={onDeleteContact}
         onClearContactMemories={onClearContactMemories}
         onCreateMemory={onCreateMemory}

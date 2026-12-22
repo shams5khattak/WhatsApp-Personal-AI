@@ -32,6 +32,7 @@ import {
   generateSmartReplyDraft,
   getCommunicationSuggestionById,
   hydrateCommunicationStoreFromClient,
+  replaceCommunicationStoreFromClient,
   listCommunicationEvents,
   mapUnknownSenderToContact,
   processWhatsAppEvents,
@@ -56,6 +57,7 @@ import {
   evaluateAutomationRulesForEvent,
   executeAutomationRule,
   hydratePlannerStoreFromClient,
+  replacePlannerStoreFromClient,
   listAutomationExecutions,
   listAutomationRules,
   listReminders,
@@ -65,14 +67,29 @@ import {
   rescheduleReminder,
   snoozeReminder,
   startBackgroundPlannerScheduler,
+  isAutomationScheduleDue,
   toggleAutomationRule,
   updateAutomationRule,
   updateReminder,
   updateReminderDeliveryStatus,
   updateTask,
 } from './server/planner/plannerService.ts';
+import { deleteOwnedDocument, getOwnedDocument, listOwnedDocuments, saveOwnedDocument } from './server/userFirestoreRepository.ts';
+import { claimAutomationOccurrence, settleAutomationOccurrence } from './server/planner/automationLeasePersistence.ts';
+import { loadUserAiQuotaState, updateUserAiQuotaState } from './server/ai/quotaPersistence.ts';
+import { getOrInitializeEmergencyPause, readPersistedEmergencyPause, setPersistedEmergencyPause } from './server/emergencyPausePersistence.ts';
+import { applyUserAiPreferencesToState, createDefaultAiState, replaceUserAiState } from './server/ai/quotaService.ts';
+import { assertFreeOnlyEligible } from './server/ai/providerRegistry.ts';
+import { buildTrustedPersistedMemoryScope, isEligibleForMemoryExtraction, normalizeIncomingContactConsent } from './server/ai/validatedMemoryScope.ts';
+import {
+  clearPersistedNotificationEvents,
+  listPersistedNotificationEvents,
+  persistNotificationEvent,
+  updatePersistedNotificationAction,
+} from './server/notificationPersistence.ts';
 import type { FunctionMemoryScope } from './server/ai/functionRegistry.ts';
 import { ALLOWED_LANGUAGES_SET } from './server/ai/languagePolicy.ts';
+import type { AutomationExecutionRecord, AutomationRuleRecord, ReminderRecord, TaskRecord } from './src/types/system.ts';
 import {
   MAX_AUDIO_BYTES,
   normalizeSpokenHindiTranscript,
@@ -88,18 +105,27 @@ import {
 } from './server/ai/ttsService.ts';
 import {
   assertDeviceNotRevoked,
+  assertDeviceRegistrationCapacity,
+  assertRegisteredAndroidDevice as assertRegisteredAndroidDeviceInMemory,
   clearUserNotifications,
   computeCompanionStatus,
   DeviceSecurityError,
   generatePairingCodeForUser,
   getUserDevicesList,
   ingestWhatsAppNotifications,
+  isValidDeviceId,
   listUserNotifications,
   recordNotificationActionResult,
   registerOrUpdateUserDevice,
   revokeUserDevice,
   syncDevicesIntoServerStore,
 } from './server/devicePairingService.ts';
+import {
+  consumePairingCodeAndSaveOwnedDevice,
+  createSecurePairingCode,
+  persistPairingCode,
+  saveOwnedDevice,
+} from './server/devicePersistence.ts';
 import {
   CURRENT_ACTIVE_PHASE,
   PHASE_STATUS_REGISTRY,
@@ -462,6 +488,93 @@ function sendAiError(res: express.Response, err: unknown): void {
   });
 }
 
+async function persistPlannerTask(uid: string, task: TaskRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'tasks', task.id, task as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Planner task Firestore persistence failed:', error);
+    throw new PlannerError('Task storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function deletePersistedPlannerTask(uid: string, taskId: string): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await deleteOwnedDocument(uid, 'tasks', taskId);
+  } catch (error) {
+    console.error('Planner task Firestore deletion failed:', error);
+    throw new PlannerError('Task storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistCommunicationRecord(
+  uid: string,
+  collection: 'communicationEvents' | 'smartReplyDrafts' | 'communicationSuggestions' | 'contactMappings' | 'communicationSummaries',
+  record: { id: string; ownerId: string } & Record<string, unknown>,
+): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  if (record.ownerId !== uid) {
+    throw new CommunicationIntelligenceError('Cannot persist a communication record owned by another user.', 403, 'OWNER_MISMATCH');
+  }
+  try {
+    await saveOwnedDocument(uid, collection, record.id, record);
+  } catch (error) {
+    console.error('Communication intelligence Firestore persistence failed:', error);
+    throw new CommunicationIntelligenceError('Communication intelligence storage is temporarily unavailable. Please retry.', 503, 'INTELLIGENCE_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistPlannerReminder(uid: string, reminder: ReminderRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'reminders', reminder.id, reminder as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Planner reminder Firestore persistence failed:', error);
+    throw new PlannerError('Reminder storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function deletePersistedPlannerReminder(uid: string, reminderId: string): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await deleteOwnedDocument(uid, 'reminders', reminderId);
+  } catch (error) {
+    console.error('Planner reminder Firestore deletion failed:', error);
+    throw new PlannerError('Reminder storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistAutomationRule(uid: string, rule: AutomationRuleRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'automationRules', rule.id, rule as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Automation rule Firestore persistence failed:', error);
+    throw new PlannerError('Automation storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function persistAutomationExecution(uid: string, execution: AutomationExecutionRecord): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await saveOwnedDocument(uid, 'automationExecutions', execution.id, execution as unknown as Record<string, unknown>);
+  } catch (error) {
+    console.error('Automation execution Firestore persistence failed:', error);
+    throw new PlannerError('Automation history is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
+async function deletePersistedAutomationRule(uid: string, ruleId: string): Promise<void> {
+  if (process.env.VERCEL !== '1') return;
+  try {
+    await deleteOwnedDocument(uid, 'automationRules', ruleId);
+  } catch (error) {
+    console.error('Automation rule Firestore deletion failed:', error);
+    throw new PlannerError('Automation storage is temporarily unavailable. Please retry.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+  }
+}
+
 function assertNoForgedOwnerField(
   obj: Record<string, unknown>,
   verifiedUid: string,
@@ -502,14 +615,16 @@ function sanitizeIncomingContact(
       ? r.contactType
       : 'personal';
 
+  const consent = normalizeIncomingContactConsent(r);
+
   return {
     id,
     ownerId: verifiedUid,
     displayName,
     contactType,
     phoneNumber: typeof r.phoneNumber === 'string' ? r.phoneNumber.slice(0, 30) : null,
-    approved: typeof r.approved === 'boolean' ? r.approved : true,
-    memoryEnabled: typeof r.memoryEnabled === 'boolean' ? r.memoryEnabled : true,
+    // Missing or malformed trust metadata must fail closed.
+    ...consent,
     lastInteractionAt:
       typeof r.lastInteractionAt === 'string' ? r.lastInteractionAt.slice(0, 40) : null,
     createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
@@ -606,6 +721,26 @@ function parseValidatedMemoryScope(
   };
 }
 
+/**
+ * Client memoryScope is a request hint, not an authority for contact trust.
+ * On Vercel, trust metadata is reloaded from the verified user's Firestore
+ * records before it can influence AI context or sender matching.
+ */
+async function loadValidatedMemoryScope(
+  body: Record<string, unknown>,
+  verifiedUid: string,
+): Promise<FunctionMemoryScope | undefined> {
+  const requestedScope = parseValidatedMemoryScope(body, verifiedUid);
+  if (!requestedScope || process.env.VERCEL !== '1') return requestedScope;
+
+  const [persistedContacts, persistedMemories] = await Promise.all([
+    listOwnedDocuments<ContactRecord & Record<string, unknown>>(verifiedUid, 'contacts', 150),
+    listOwnedDocuments<ContactMemoryRecord & Record<string, unknown>>(verifiedUid, 'contactMemories', 400),
+  ]);
+
+  return buildTrustedPersistedMemoryScope(requestedScope, verifiedUid, persistedContacts, persistedMemories);
+}
+
 function validateHistory(rawHistory: unknown): AiChatTurnInput[] | null {
   if (rawHistory === undefined) return [];
   if (!Array.isArray(rawHistory) || rawHistory.length > MAX_HISTORY_TURNS) {
@@ -634,7 +769,10 @@ const requireAuth: express.RequestHandler = async (req, res, next) => {
       res.status(err.statusCode).json({ error: err.message, code: err.code });
       return;
     }
-    res.status(401).json({ error: 'Authentication failed.', code: 'AUTH_REQUIRED' });
+    res.status(503).json({
+      error: 'Authentication or device security checks are temporarily unavailable. Please retry.',
+      code: 'SECURITY_CHECK_UNAVAILABLE',
+    });
   }
 };
 
@@ -649,7 +787,34 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
       });
       return;
     }
-    assertDeviceNotRevoked(authUser.uid, req.header('x-device-id'));
+    const deviceId = req.header('x-device-id');
+    assertDeviceNotRevoked(authUser.uid, deviceId);
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await readPersistedEmergencyPause(authUser.uid);
+        if (persistedPause) {
+          const state = getUserState(authUser.uid);
+          state.emergencyPause = persistedPause.emergencyPause;
+          state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+        }
+      } catch {
+        res.status(503).json({
+          error: 'Security settings are temporarily unavailable. Protected actions are blocked until they can be verified.',
+          code: 'SECURITY_SETTINGS_UNAVAILABLE',
+        });
+        return;
+      }
+    }
+    if (process.env.VERCEL === '1' && deviceId) {
+      const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', deviceId);
+      if (persistedDevice?.status === 'revoked') {
+        throw new DeviceSecurityError(
+          'This companion device has been revoked. Pair a new session after signing in.',
+          403,
+          'DEVICE_REVOKED',
+        );
+      }
+    }
     req.authUser = authUser;
     next();
   } catch (err) {
@@ -661,11 +826,51 @@ const requireVerifiedAuth: express.RequestHandler = async (req, res, next) => {
       res.status(err.statusCode).json({ error: err.message, code: err.code });
       return;
     }
-    res.status(401).json({ error: 'Authentication failed.', code: 'AUTH_REQUIRED' });
+    res.status(503).json({
+      error: 'Authentication or device security checks are temporarily unavailable. Please retry.',
+      code: 'SECURITY_CHECK_UNAVAILABLE',
+    });
   }
 };
 
-async function startServer(): Promise<void> {
+async function assertRegisteredAndroidDevice(uid: string, deviceId: string): Promise<void> {
+  if (!isValidDeviceId(deviceId)) {
+    throw new DeviceSecurityError('A valid X-Device-Id header is required.', 400, 'INVALID_DEVICE_ID');
+  }
+
+  let device: Record<string, unknown> | undefined;
+  if (process.env.VERCEL === '1') {
+    const persisted = await getOwnedDocument(uid, 'devices', deviceId);
+    if (persisted && typeof persisted === 'object') {
+      device = persisted as Record<string, unknown>;
+    }
+  } else {
+    assertRegisteredAndroidDeviceInMemory(uid, deviceId);
+    return;
+  }
+
+  if (!device) {
+    throw new DeviceSecurityError(
+      'This Android companion is not registered to this account. Pair it from the Web Console first.',
+      403,
+      'DEVICE_NOT_REGISTERED',
+    );
+  }
+  if (device.status === 'revoked') {
+    throw new DeviceSecurityError('This companion device has been revoked.', 403, 'DEVICE_REVOKED');
+  }
+  if (device.status !== 'active' || device.platform !== 'android') {
+    throw new DeviceSecurityError(
+      'Only an active, paired Android companion can submit this request.',
+      403,
+      'ANDROID_DEVICE_REQUIRED',
+    );
+  }
+}
+
+export async function createApp(
+  options: { startScheduler?: boolean; serveFrontend?: boolean } = {},
+): Promise<express.Express> {
   const app = express();
   app.disable('x-powered-by');
 
@@ -731,6 +936,142 @@ async function startServer(): Promise<void> {
     }
     smallJsonParser(req, res, next);
   });
+
+  // Vercel functions are stateless between invocations. Restore the complete
+  // owner-bound AI quota snapshot before status/provider reads so usage, cooldowns,
+  // diagnostics, and preferences survive cold starts. This middleware is read-only:
+  // transactional quota writes remain authoritative and are never overwritten here.
+  if (process.env.VERCEL === '1') {
+    app.use(
+      ['/api/system/status', '/api/ai/providers', '/api/ai/health', '/api/ai/diagnostics'],
+      requireAuth,
+      async (req, res, next) => {
+        if (req.method !== 'GET') {
+          next();
+          return;
+        }
+        try {
+          const uid = req.authUser!.uid;
+          const persistedPause = await readPersistedEmergencyPause(uid);
+          if (persistedPause) {
+            const userState = getUserState(uid);
+            userState.emergencyPause = persistedPause.emergencyPause;
+            userState.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+          }
+          const persistedState = await loadUserAiQuotaState(uid, createDefaultAiState);
+          replaceUserAiState(uid, persistedState);
+          next();
+        } catch (error) {
+          console.error('AI quota Firestore hydration failed:', error);
+          res.status(503).json({
+            error: 'AI usage and provider status are temporarily unavailable. Please retry.',
+            code: 'AI_QUOTA_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+  }
+
+  // Restore the latest persisted preferences and provider cooldowns before an
+  // authenticated AI operation on a serverless cold start. Durable usage writes
+  // remain transaction-based in quotaEventPersistence; this read never writes a
+  // potentially stale snapshot back to Firestore.
+  if (process.env.VERCEL === '1') {
+    app.use(
+      [
+        '/api/ai/providers/:providerId/test',
+        '/api/ai/intent',
+        '/api/ai/chat',
+        '/api/voice/respond',
+        '/api/memories/extract',
+        '/api/intelligence/events/process',
+        '/api/intelligence/drafts',
+        '/api/intelligence/summaries',
+      ],
+      requireVerifiedAuth,
+      async (req, res, next) => {
+        try {
+          const uid = req.authUser!.uid;
+          const persistedState = await loadUserAiQuotaState(uid, createDefaultAiState);
+          replaceUserAiState(uid, persistedState);
+          next();
+        } catch (error) {
+          console.error('AI quota request hydration failed:', error);
+          res.status(503).json({
+            error: 'AI provider preferences and quota status are temporarily unavailable. Please retry.',
+            code: 'AI_QUOTA_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+  }
+
+  // Vercel functions are stateless between invocations. Rehydrate the planner
+  // snapshot from the user's Firestore documents before every planner request.
+  // The browser continues to own client-side Firestore writes after API changes.
+  if (process.env.VERCEL === '1') {
+    app.use(
+      ['/api/planner', '/api/tasks', '/api/reminders', '/api/automations'],
+      requireVerifiedAuth,
+      async (req, res, next) => {
+        try {
+          const uid = req.authUser!.uid;
+          const [tasks, reminders, rules, executions] = await Promise.all([
+            listOwnedDocuments(uid, 'tasks', 400),
+            listOwnedDocuments(uid, 'reminders', 300),
+            listOwnedDocuments(uid, 'automationRules', 100),
+            listOwnedDocuments(uid, 'automationExecutions', 300),
+          ]);
+          replacePlannerStoreFromClient({
+            uid,
+            tasks,
+            reminders,
+            automationRules: rules,
+            automationExecutions: executions,
+          });
+          next();
+        } catch (error) {
+          console.error('Planner Firestore hydration failed:', error);
+          res.status(503).json({
+            error: 'Planner persistence is temporarily unavailable. Please retry.',
+            code: 'PLANNER_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+
+    app.use(
+      '/api/intelligence',
+      requireVerifiedAuth,
+      async (req, res, next) => {
+        try {
+          const uid = req.authUser!.uid;
+          const [events, drafts, suggestions, mappings, summaries] = await Promise.all([
+            listOwnedDocuments(uid, 'communicationEvents', 300),
+            listOwnedDocuments(uid, 'smartReplyDrafts', 100),
+            listOwnedDocuments(uid, 'communicationSuggestions', 100),
+            listOwnedDocuments(uid, 'contactMappings', 100),
+            listOwnedDocuments(uid, 'communicationSummaries', 50),
+          ]);
+          replaceCommunicationStoreFromClient({
+            uid,
+            events,
+            drafts,
+            suggestions,
+            mappings,
+            summaries,
+          });
+          next();
+        } catch (error) {
+          console.error('Communication intelligence Firestore hydration failed:', error);
+          res.status(503).json({
+            error: 'Communication intelligence persistence is temporarily unavailable. Please retry.',
+            code: 'INTELLIGENCE_PERSISTENCE_UNAVAILABLE',
+          });
+        }
+      },
+    );
+  }
 
   // Public health & capability metadata (contains zero user data or secrets)
   app.get('/api/health', (_req, res) => {
@@ -896,7 +1237,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/preferences/ai-provider', requireVerifiedAuth, (req, res) => {
+  app.post('/api/preferences/ai-provider', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -908,7 +1249,25 @@ async function startServer(): Promise<void> {
     }
 
     try {
-      const updated = setUserAiPreferences(authUser.uid, (req.body ?? {}) as Record<string, unknown>);
+      let updated;
+      if (process.env.VERCEL === '1') {
+        const persisted = await updateUserAiQuotaState(
+          authUser.uid,
+          createDefaultAiState,
+          (current) => {
+            const prefs = applyUserAiPreferencesToState(
+              current,
+              (req.body ?? {}) as Record<string, unknown>,
+              assertFreeOnlyEligible,
+            );
+            return { state: current, result: { prefs, state: current } };
+          },
+        );
+        replaceUserAiState(authUser.uid, persisted.state);
+        updated = persisted.prefs;
+      } else {
+        updated = setUserAiPreferences(authUser.uid, (req.body ?? {}) as Record<string, unknown>);
+      }
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -918,23 +1277,39 @@ async function startServer(): Promise<void> {
       );
       res.json(buildSystemStatus(authUser));
     } catch (err) {
+      if (process.env.VERCEL === '1' && !(err instanceof Error && 'statusCode' in err)) {
+        res.status(503).json({ error: 'AI preference storage is temporarily unavailable.', code: 'AI_QUOTA_PERSISTENCE_UNAVAILABLE' });
+        return;
+      }
       sendAiError(res, err);
     }
   });
 
   // Hydrate server-side per-UID guard state from user's Firestore settings on login/reload
-  app.post('/api/preferences/sync', requireVerifiedAuth, (req, res) => {
+  app.post('/api/preferences/sync', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const body = req.body ?? {};
+    let syncedEmergencyPause =
+      typeof body.emergencyPause === 'boolean' ? body.emergencyPause : state.emergencyPause;
 
-    if (typeof body.emergencyPause === 'boolean') {
-      state.emergencyPause = body.emergencyPause;
-      state.emergencyPauseUpdatedAt =
-        typeof body.emergencyPauseUpdatedAt === 'string'
-          ? body.emergencyPauseUpdatedAt
-          : state.emergencyPauseUpdatedAt;
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await getOrInitializeEmergencyPause(
+          authUser.uid,
+          typeof body.emergencyPause === 'boolean' ? body.emergencyPause : undefined,
+        );
+        syncedEmergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({
+          error: 'Security settings are temporarily unavailable. Please retry.',
+          code: 'SECURITY_SETTINGS_UNAVAILABLE',
+        });
+        return;
+      }
     }
+    state.emergencyPause = syncedEmergencyPause;
 
     if (typeof body.contactsCount === 'number' && body.contactsCount >= 0 && body.contactsCount <= 10000) {
       state.contactsCount = Math.floor(body.contactsCount);
@@ -1222,7 +1597,7 @@ async function startServer(): Promise<void> {
   app.put('/api/preferences/theme', requireVerifiedAuth, handleUpdateThemePreferences);
   app.post('/api/preferences/theme', requireVerifiedAuth, handleUpdateThemePreferences);
 
-  app.post('/api/security/emergency-pause', requireVerifiedAuth, (req, res) => {
+  app.post('/api/security/emergency-pause', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const { paused } = req.body ?? {};
@@ -1230,8 +1605,22 @@ async function startServer(): Promise<void> {
       res.status(400).json({ error: 'Field "paused" must be a boolean.' });
       return;
     }
-    state.emergencyPause = paused;
-    state.emergencyPauseUpdatedAt = new Date().toISOString();
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await setPersistedEmergencyPause(authUser.uid, paused);
+        state.emergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({
+          error: 'Security settings could not be saved. Emergency Pause state was not changed.',
+          code: 'SECURITY_SETTINGS_UNAVAILABLE',
+        });
+        return;
+      }
+    } else {
+      state.emergencyPause = paused;
+      state.emergencyPauseUpdatedAt = new Date().toISOString();
+    }
     appendUserActivityLog(
       authUser.uid,
       'security',
@@ -1685,7 +2074,7 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     let memoryScope: FunctionMemoryScope | undefined;
     try {
-      memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
     } catch (err) {
       if (err instanceof OwnerSpoofError) {
         res.status(403).json({ error: err.message, code: 'OWNER_MISMATCH' });
@@ -1858,7 +2247,7 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     let memoryScope: FunctionMemoryScope | undefined;
     try {
-      memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
     } catch (err) {
       if (err instanceof OwnerSpoofError) {
         res.status(403).json({ error: err.message, code: 'OWNER_MISMATCH' });
@@ -1924,7 +2313,7 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     let memoryScope: FunctionMemoryScope | undefined;
     try {
-      memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
     } catch (err) {
       if (err instanceof OwnerSpoofError) {
         res.status(403).json({ error: err.message, code: 'OWNER_MISMATCH' });
@@ -2146,11 +2535,26 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const contact = sanitizeIncomingContact(body.contact, authUser.uid);
-      if (!contact) {
+      const requestedContact = sanitizeIncomingContact(body.contact, authUser.uid);
+      if (!requestedContact) {
         res.status(400).json({
           error: 'A valid target contact record (id and displayName) is required.',
           code: 'INVALID_CONTACT',
+        });
+        return;
+      }
+
+      // Never trust client-supplied approval or memoryEnabled flags for extraction.
+      // Resolve the canonical contact from Firestore and fail closed if consent is absent.
+      const contact = await getOwnedDocument<ContactRecord>(
+        authUser.uid,
+        'contacts',
+        requestedContact.id,
+      );
+      if (!contact || !isEligibleForMemoryExtraction(contact, authUser.uid, requestedContact.id)) {
+        res.status(403).json({
+          error: 'Contact approval and memory consent must both be enabled in the saved contact record.',
+          code: 'CONTACT_MEMORY_CONSENT_REQUIRED',
         });
         return;
       }
@@ -2174,16 +2578,15 @@ async function startServer(): Promise<void> {
         }
       }
 
-      const rawMemories = Array.isArray(body.existingMemories)
-        ? body.existingMemories.slice(0, 300)
-        : [];
-      const existingMemories: ContactMemoryRecord[] = [];
-      for (const item of rawMemories) {
-        const clean = sanitizeIncomingMemory(item, authUser.uid);
-        if (clean && clean.contactId === contact.id) {
-          existingMemories.push(clean);
-        }
-      }
+      // Duplicate/conflict checks must use server-owned memory records, not client hints.
+      const persistedMemories = await listOwnedDocuments<ContactMemoryRecord>(
+        authUser.uid,
+        'contactMemories',
+        400,
+      );
+      const existingMemories = persistedMemories.filter(
+        (memory) => memory.contactId === contact.id,
+      );
 
       const autoApproveOrdinary = body.autoApproveOrdinary === true;
 
@@ -2218,7 +2621,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/memories/validate', requireVerifiedAuth, (req, res) => {
+  app.post('/api/memories/validate', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2259,14 +2662,34 @@ async function startServer(): Promise<void> {
       }
 
       const editingId = typeof body.editingMemoryId === 'string' ? body.editingMemoryId.trim() : '';
-      const rawMemories = Array.isArray(body.existingMemories)
-        ? body.existingMemories.slice(0, 300)
-        : [];
       const existingMemories: ContactMemoryRecord[] = [];
-      for (const item of rawMemories) {
-        const clean = sanitizeIncomingMemory(item, authUser.uid);
-        if (clean && clean.contactId === contactId && clean.id !== editingId) {
-          existingMemories.push(clean);
+      if (process.env.VERCEL === '1') {
+        const contact = await getOwnedDocument<ContactRecord>(authUser.uid, 'contacts', contactId);
+        if (!contact || !isEligibleForMemoryExtraction(contact, authUser.uid, contactId)) {
+          res.status(403).json({
+            valid: false,
+            error: 'Contact approval and memory consent must both be enabled in the saved contact record.',
+            code: 'CONTACT_MEMORY_CONSENT_REQUIRED',
+          });
+          return;
+        }
+        const persistedMemories = await listOwnedDocuments<ContactMemoryRecord>(
+          authUser.uid,
+          'contactMemories',
+          400,
+        );
+        existingMemories.push(
+          ...persistedMemories.filter((memory) => memory.contactId === contactId && memory.id !== editingId),
+        );
+      } else {
+        const rawMemories = Array.isArray(body.existingMemories)
+          ? body.existingMemories.slice(0, 300)
+          : [];
+        for (const item of rawMemories) {
+          const clean = sanitizeIncomingMemory(item, authUser.uid);
+          if (clean && clean.contactId === contactId && clean.id !== editingId) {
+            existingMemories.push(clean);
+          }
         }
       }
 
@@ -2290,7 +2713,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/memories/search', requireVerifiedAuth, (req, res) => {
+  app.post('/api/memories/search', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
@@ -2304,11 +2727,28 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const rawMemories = Array.isArray(body.memories) ? body.memories.slice(0, 400) : [];
       const memories: ContactMemoryRecord[] = [];
-      for (const item of rawMemories) {
-        const clean = sanitizeIncomingMemory(item, authUser.uid);
-        if (clean) memories.push(clean);
+      if (process.env.VERCEL === '1') {
+        const contact = await getOwnedDocument<ContactRecord>(authUser.uid, 'contacts', contactId);
+        if (!contact || !isEligibleForMemoryExtraction(contact, authUser.uid, contactId)) {
+          res.status(403).json({
+            error: 'Contact approval and memory consent must both be enabled in the saved contact record.',
+            code: 'CONTACT_MEMORY_CONSENT_REQUIRED',
+          });
+          return;
+        }
+        const persistedMemories = await listOwnedDocuments<ContactMemoryRecord>(
+          authUser.uid,
+          'contactMemories',
+          400,
+        );
+        memories.push(...persistedMemories.filter((memory) => memory.contactId === contactId));
+      } else {
+        const rawMemories = Array.isArray(body.memories) ? body.memories.slice(0, 400) : [];
+        for (const item of rawMemories) {
+          const clean = sanitizeIncomingMemory(item, authUser.uid);
+          if (clean) memories.push(clean);
+        }
       }
 
       const query = typeof body.query === 'string' ? body.query.slice(0, 140) : '';
@@ -2341,7 +2781,7 @@ async function startServer(): Promise<void> {
   });
 
   // Phase 6: Native Android Companion Pairing, Device Revocation & Notification Ingestion
-  app.post('/api/devices/pairing-code', requireVerifiedAuth, (req, res) => {
+  app.post('/api/devices/pairing-code', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2352,26 +2792,51 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const generated = generatePairingCodeForUser(authUser.uid);
-    appendUserActivityLog(
-      authUser.uid,
-      'android',
-      'Android pairing code generated',
-      `Single-use 5-minute pairing credential issued (expires ${generated.expiresAt}).`,
-      'Web Console',
-    );
-    res.json(generated);
+    try {
+      const generated =
+        process.env.VERCEL === '1'
+          ? createSecurePairingCode(authUser.uid)
+          : generatePairingCodeForUser(authUser.uid);
+      if (process.env.VERCEL === '1') {
+        await persistPairingCode(authUser.uid, generated.pairingCode);
+      }
+      appendUserActivityLog(
+        authUser.uid,
+        'android',
+        'Android pairing code generated',
+        `Single-use 5-minute pairing credential issued (expires ${generated.expiresAt}).`,
+        'Web Console',
+      );
+      res.json(generated);
+    } catch {
+      res.status(503).json({
+        error: 'Secure pairing storage is temporarily unavailable. Please try again.',
+        code: 'DEVICE_PERSISTENCE_UNAVAILABLE',
+      });
+    }
   });
 
-  app.get('/api/devices', requireVerifiedAuth, (req, res) => {
+  app.get('/api/devices', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedDevices = await listOwnedDocuments(authUser.uid, 'devices', 25);
+        syncDevicesIntoServerStore(authUser.uid, persistedDevices);
+      } catch {
+        res.status(503).json({
+          error: 'Device list storage is temporarily unavailable.',
+          code: 'DEVICE_PERSISTENCE_UNAVAILABLE',
+        });
+        return;
+      }
+    }
     res.json({
       devices: getUserDevicesList(authUser.uid),
       companion: computeCompanionStatus(authUser.uid),
     });
   });
 
-  app.post('/api/devices/register', requireVerifiedAuth, (req, res) => {
+  app.post('/api/devices/register', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2385,6 +2850,36 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
+      const deviceId = typeof body.deviceId === 'string' ? body.deviceId : '';
+      if (process.env.VERCEL === '1' && !isValidDeviceId(deviceId)) {
+        throw new DeviceSecurityError('Invalid deviceId.', 400, 'INVALID_DEVICE_ID');
+      }
+      if (
+        process.env.VERCEL === '1' &&
+        body.platform !== 'android' &&
+        body.platform !== 'web'
+      ) {
+        throw new DeviceSecurityError('platform must be "android" or "web".', 400, 'INVALID_PLATFORM');
+      }
+      if (
+        process.env.VERCEL === '1' &&
+        (typeof body.deviceName !== 'string' || !body.deviceName.trim())
+      ) {
+        throw new DeviceSecurityError('deviceName is required (1-80 chars).', 400, 'INVALID_DEVICE_NAME');
+      }
+      let requiresPersistedPairingCode = false;
+      if (process.env.VERCEL === '1') {
+        // Hydrate the complete bounded device set before applying the per-user limit.
+        // This keeps cold Vercel instances from treating every registration as a first device.
+        const persistedDevices = await listOwnedDocuments(authUser.uid, 'devices', 25);
+        syncDevicesIntoServerStore(authUser.uid, persistedDevices);
+        const persistedDevice = persistedDevices.find((device) => device.id === deviceId) ?? null;
+        assertDeviceRegistrationCapacity(deviceId, persistedDevices);
+        requiresPersistedPairingCode = body.platform === 'android' && !persistedDevice;
+        if (requiresPersistedPairingCode && (typeof body.pairingCode !== 'string' || !body.pairingCode.trim())) {
+          throw new DeviceSecurityError('A valid single-use pairing code is required for a new Android device.', 403, 'PAIRING_CODE_REQUIRED');
+        }
+      }
       const device = registerOrUpdateUserDevice(authUser.uid, {
         deviceId: body.deviceId,
         deviceName: body.deviceName,
@@ -2394,8 +2889,27 @@ async function startServer(): Promise<void> {
         androidVersion: body.androidVersion,
         notificationPermissionGranted: body.notificationPermissionGranted,
         listenerActive: body.listenerActive,
-        pairingCode: body.pairingCode,
-      });
+        pairingCode: process.env.VERCEL === '1' ? undefined : body.pairingCode,
+      }, process.env.VERCEL !== '1');
+      if (process.env.VERCEL === '1') {
+        const persisted = await consumePairingCodeAndSaveOwnedDevice(
+          authUser.uid,
+          device,
+          requiresPersistedPairingCode ? String(body.pairingCode) : null,
+        );
+        if (!persisted.ok) {
+          const code = persisted.code ?? 'INVALID_PAIRING_CODE';
+          const message =
+            code === 'PAIRING_CODE_USED'
+              ? 'Pairing code has already been used. Generate a new code from the Web Console.'
+              : code === 'PAIRING_CODE_EXPIRED'
+                ? 'Pairing code has expired. Generate a new code from the Web Console.'
+                : 'Pairing code was not recognized for this account.';
+          throw new DeviceSecurityError(message, 403, code);
+        }
+        // Commit the in-memory view only after the durable Firestore transaction succeeds.
+        syncDevicesIntoServerStore(authUser.uid, [device]);
+      }
 
       appendUserActivityLog(
         authUser.uid,
@@ -2418,14 +2932,25 @@ async function startServer(): Promise<void> {
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
+      if (process.env.VERCEL === '1') {
+        res.status(503).json({ error: 'Device persistence is temporarily unavailable.', code: 'DEVICE_PERSISTENCE_UNAVAILABLE' });
+        return;
+      }
       res.status(500).json({ error: 'Device registration failed.', code: 'DEVICE_REGISTER_ERROR' });
     }
   });
 
-  app.post('/api/devices/:deviceId/revoke', requireVerifiedAuth, (req, res) => {
+  app.post('/api/devices/:deviceId/revoke', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     try {
+      if (process.env.VERCEL === '1') {
+        const persistedDevice = await getOwnedDocument(authUser.uid, 'devices', req.params.deviceId);
+        if (persistedDevice) syncDevicesIntoServerStore(authUser.uid, [persistedDevice]);
+      }
       const revoked = revokeUserDevice(authUser.uid, req.params.deviceId);
+      if (process.env.VERCEL === '1') {
+        await saveOwnedDevice(authUser.uid, revoked);
+      }
       appendUserActivityLog(
         authUser.uid,
         'security',
@@ -2440,6 +2965,10 @@ async function startServer(): Promise<void> {
     } catch (err) {
       if (err instanceof DeviceSecurityError) {
         res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      if (process.env.VERCEL === '1') {
+        res.status(503).json({ error: 'Device persistence is temporarily unavailable.', code: 'DEVICE_PERSISTENCE_UNAVAILABLE' });
         return;
       }
       res.status(500).json({ error: 'Failed to revoke device.', code: 'DEVICE_REVOKE_ERROR' });
@@ -2458,14 +2987,40 @@ async function startServer(): Promise<void> {
     }
 
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const deviceId =
+    const headerDeviceId = req.header('x-device-id')?.trim() || '';
+    const bodyDeviceId =
       typeof body.deviceId === 'string' && body.deviceId.trim()
         ? body.deviceId.trim()
-        : req.header('x-device-id') || '';
+        : '';
 
     try {
       assertNoForgedOwnerField(body, authUser.uid);
+      if (!isValidDeviceId(headerDeviceId)) {
+        throw new DeviceSecurityError(
+          'A valid X-Device-Id header is required for notification ingestion.',
+          400,
+          'INVALID_DEVICE_ID',
+        );
+      }
+      if (bodyDeviceId && bodyDeviceId !== headerDeviceId) {
+        throw new DeviceSecurityError(
+          'Notification deviceId must match the authenticated X-Device-Id header.',
+          403,
+          'DEVICE_ID_MISMATCH',
+        );
+      }
+      const deviceId = headerDeviceId;
+      await assertRegisteredAndroidDevice(authUser.uid, deviceId);
       const outcome = ingestWhatsAppNotifications(authUser.uid, deviceId, body.notifications);
+      if (process.env.VERCEL === '1' && outcome.accepted.length > 0) {
+        const persistedAccepted = [];
+        for (const event of outcome.accepted) {
+          const inserted = await persistNotificationEvent(authUser.uid, event);
+          if (inserted) persistedAccepted.push(event);
+          else outcome.duplicatesSkipped += 1;
+        }
+        outcome.accepted.splice(0, outcome.accepted.length, ...persistedAccepted);
+      }
 
       let analyzedCount = 0;
       const automationExecutions = [] as ReturnType<typeof evaluateAutomationRulesForEvent>;
@@ -2520,37 +3075,48 @@ async function startServer(): Promise<void> {
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
+      if (process.env.VERCEL === '1') {
+        res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+        return;
+      }
       res.status(500).json({ error: 'Notification ingestion failed.', code: 'INGEST_ERROR' });
     }
   });
 
-  app.get('/api/notifications', requireVerifiedAuth, (req, res) => {
+  app.get('/api/notifications', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const rawLimit = Number(req.query.limit || 50);
-    const items = listUserNotifications(authUser.uid, Number.isFinite(rawLimit) ? rawLimit : 50);
-    res.json({
-      notifications: items,
-      count: items.length,
-    });
+    try {
+      const items = process.env.VERCEL === '1'
+        ? await listPersistedNotificationEvents(authUser.uid, Number.isFinite(rawLimit) ? rawLimit : 50)
+        : listUserNotifications(authUser.uid, Number.isFinite(rawLimit) ? rawLimit : 50);
+      res.json({ notifications: items, count: items.length });
+    } catch {
+      res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+    }
   });
 
-  app.delete('/api/notifications', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/notifications', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
-    const cleared = clearUserNotifications(authUser.uid);
-    appendUserActivityLog(
-      authUser.uid,
-      'android',
-      `Cleared ${cleared} captured notification(s)`,
-      'User cleared synced WhatsApp notification buffer.',
-      'Web Console',
-    );
-    res.json({
-      cleared,
-      status: buildSystemStatus(authUser),
-    });
+    try {
+      const cleared = process.env.VERCEL === '1'
+        ? await clearPersistedNotificationEvents(authUser.uid)
+        : clearUserNotifications(authUser.uid);
+      if (process.env.VERCEL === '1') clearUserNotifications(authUser.uid);
+      appendUserActivityLog(
+        authUser.uid,
+        'android',
+        `Cleared ${cleared} captured notification(s)`,
+        'User cleared synced WhatsApp notification buffer.',
+        'Web Console',
+      );
+      res.json({ cleared, status: buildSystemStatus(authUser) });
+    } catch {
+      res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+    }
   });
 
-  app.post('/api/notifications/:notificationId/action-result', requireVerifiedAuth, (req, res) => {
+  app.post('/api/notifications/:notificationId/action-result', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2576,12 +3142,41 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const updated = recordNotificationActionResult(
-      authUser.uid,
-      req.params.notificationId,
-      actionStatus,
-      typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
-    );
+    let updated;
+    try {
+      const deviceId = req.header('x-device-id')?.trim() || '';
+      if (!isValidDeviceId(deviceId)) {
+        throw new DeviceSecurityError(
+          'A valid X-Device-Id header is required for companion action results.',
+          400,
+          'INVALID_DEVICE_ID',
+        );
+      }
+      await assertRegisteredAndroidDevice(authUser.uid, deviceId);
+      updated = process.env.VERCEL === '1'
+        ? await updatePersistedNotificationAction(
+            authUser.uid,
+            req.params.notificationId,
+            actionStatus,
+            typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
+            undefined,
+            deviceId,
+          )
+        : recordNotificationActionResult(
+            authUser.uid,
+            req.params.notificationId,
+            actionStatus,
+            typeof body.remoteInputAvailable === 'boolean' ? body.remoteInputAvailable : undefined,
+            deviceId,
+          );
+    } catch (err) {
+      if (err instanceof DeviceSecurityError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(503).json({ error: 'Notification storage is temporarily unavailable.', code: 'NOTIFICATION_PERSISTENCE_UNAVAILABLE' });
+      return;
+    }
     if (!updated) {
       res.status(404).json({
         error: 'Notification event not found for this user.',
@@ -2651,7 +3246,7 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      const memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
       const rawEvents = Array.isArray(body.events)
         ? (body.events as Array<Record<string, unknown>>)
         : [];
@@ -2671,6 +3266,7 @@ async function startServer(): Promise<void> {
 
       const contactMap = new Map((memoryScope?.contacts ?? []).map((c) => [c.id, c]));
       const automationExecutions = [] as ReturnType<typeof evaluateAutomationRulesForEvent>;
+      const automationDrafts: Array<{ id: string; ownerId: string } & Record<string, unknown>> = [];
       for (const ev of outcome.processed) {
         const matchedContact = ev.matchedContactId ? contactMap.get(ev.matchedContactId) : undefined;
         const evalExecs = evaluateAutomationRulesForEvent({
@@ -2678,14 +3274,29 @@ async function startServer(): Promise<void> {
           event: ev,
           emergencyPaused: state.emergencyPause,
           contactType: matchedContact?.contactType ?? null,
-          onPrepareReplyDraft: ({ event: evItem, draftText }) =>
-            createApprovalDraftFromAutomation({
-              uid: authUser.uid,
-              event: evItem,
-              draftText,
-            })?.id ?? null,
+          onPrepareReplyDraft: ({ event: evItem, draftText }) => {
+            const draft = createApprovalDraftFromAutomation({ uid: authUser.uid, event: evItem, draftText });
+            if (draft) automationDrafts.push(draft as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+            return draft?.id ?? null;
+          },
         });
         automationExecutions.push(...evalExecs);
+      }
+
+      for (const event of outcome.processed) {
+        await persistCommunicationRecord(authUser.uid, 'communicationEvents', event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      }
+      for (const suggestion of outcome.suggestionsCreated) {
+        await persistCommunicationRecord(authUser.uid, 'communicationSuggestions', suggestion as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      }
+      for (const draft of automationDrafts) {
+        await persistCommunicationRecord(authUser.uid, 'smartReplyDrafts', draft);
+      }
+      for (const execution of automationExecutions) {
+        await persistAutomationExecution(authUser.uid, execution as unknown as AutomationExecutionRecord);
+      }
+      for (const rule of listAutomationRules(authUser.uid)) {
+        await persistAutomationRule(authUser.uid, rule);
       }
 
       if (outcome.processed.length > 0) {
@@ -2708,7 +3319,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.patch('/api/intelligence/events/:eventId/status', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/intelligence/events/:eventId/status', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2749,6 +3360,7 @@ async function startServer(): Promise<void> {
         responseStatus,
         priority,
       });
+      await persistCommunicationRecord(authUser.uid, 'communicationEvents', event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       res.json({ event, metrics: computeCommunicationDashboard(authUser.uid) });
     } catch (err) {
       if (err instanceof CommunicationIntelligenceError) {
@@ -2759,7 +3371,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/intelligence/contacts/map', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/contacts/map', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2773,7 +3385,7 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      const memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
       const status = body.status === 'ignored' ? 'ignored' : 'confirmed';
       const outcome = mapUnknownSenderToContact({
         uid: authUser.uid,
@@ -2785,6 +3397,10 @@ async function startServer(): Promise<void> {
         contacts: memoryScope?.contacts ?? [],
       });
 
+      await persistCommunicationRecord(authUser.uid, 'contactMappings', outcome.mapping as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      for (const event of outcome.updatedEvents) {
+        await persistCommunicationRecord(authUser.uid, 'communicationEvents', event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      }
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -2823,7 +3439,7 @@ async function startServer(): Promise<void> {
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       assertNoForgedOwnerField(body, authUser.uid);
-      const memoryScope = parseValidatedMemoryScope(body, authUser.uid);
+      const memoryScope = await loadValidatedMemoryScope(body, authUser.uid);
       const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
       if (!eventId) {
         res.status(400).json({ error: 'Field "eventId" is required.', code: 'INVALID_EVENT_ID' });
@@ -2860,6 +3476,7 @@ async function startServer(): Promise<void> {
         quotaTracker: createUserQuotaTracker(authUser.uid),
       });
 
+      await persistCommunicationRecord(authUser.uid, 'smartReplyDrafts', draft as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -2873,7 +3490,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/intelligence/drafts/:draftId/action', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/drafts/:draftId/action', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2906,6 +3523,8 @@ async function startServer(): Promise<void> {
         action,
         editedText: typeof body.editedText === 'string' ? body.editedText : undefined,
       });
+      await persistCommunicationRecord(authUser.uid, 'smartReplyDrafts', result.draft as unknown as { id: string; ownerId: string } & Record<string, unknown>);
+      if (result.event) await persistCommunicationRecord(authUser.uid, 'communicationEvents', result.event as unknown as { id: string; ownerId: string } & Record<string, unknown>);
 
       appendUserActivityLog(
         authUser.uid,
@@ -2927,7 +3546,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/intelligence/suggestions/:suggestionId/decision', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/suggestions/:suggestionId/decision', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -2951,6 +3570,7 @@ async function startServer(): Promise<void> {
         suggestionId: req.params.suggestionId,
         decision,
       });
+      await persistCommunicationRecord(authUser.uid, 'communicationSuggestions', suggestion as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3006,6 +3626,7 @@ async function startServer(): Promise<void> {
         quotaTracker: createUserQuotaTracker(authUser.uid),
       });
 
+      await persistCommunicationRecord(authUser.uid, 'communicationSummaries', summary as unknown as { id: string; ownerId: string } & Record<string, unknown>);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3020,7 +3641,7 @@ async function startServer(): Promise<void> {
   });
 
   // Phase 8: Suggestion Conversion to Persistent Task or Smart Reminder
-  app.post('/api/intelligence/suggestions/:suggestionId/convert', requireVerifiedAuth, (req, res) => {
+  app.post('/api/intelligence/suggestions/:suggestionId/convert', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3078,6 +3699,7 @@ async function startServer(): Promise<void> {
           contactName: found.sourceEvent?.matchedContactName ?? found.sourceEvent?.senderName ?? null,
           dedupKey: `sug_rem_${approvedSuggestion.id}`,
         });
+        await persistPlannerReminder(authUser.uid, reminder);
         appendUserActivityLog(
           authUser.uid,
           'ai',
@@ -3110,6 +3732,7 @@ async function startServer(): Promise<void> {
         contactName: found.sourceEvent?.matchedContactName ?? found.sourceEvent?.senderName ?? null,
         dedupKey: `sug_task_${approvedSuggestion.id}`,
       });
+      await persistPlannerTask(authUser.uid, task);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3131,11 +3754,29 @@ async function startServer(): Promise<void> {
   });
 
   // Phase 8: Planner Dashboard, Tasks CRUD, Smart Reminders & Automation Rules
-  app.get('/api/planner/dashboard', requireVerifiedAuth, (req, res) => {
+  app.get('/api/planner/dashboard', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await getOrInitializeEmergencyPause(authUser.uid);
+        state.emergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({ error: 'Security settings are temporarily unavailable.', code: 'SECURITY_SETTINGS_UNAVAILABLE' });
+        return;
+      }
+    }
     if (!state.emergencyPause) {
-      reconcileUserReminders(authUser.uid, { emergencyPaused: state.emergencyPause });
+      const reconciled = reconcileUserReminders(authUser.uid, { emergencyPaused: state.emergencyPause });
+      try {
+        for (const reminder of [...reconciled.triggeredNow, ...reconciled.missedCatchups, ...reconciled.spawnedRecurrences]) {
+          await persistPlannerReminder(authUser.uid, reminder);
+        }
+      } catch (err) {
+        sendAiError(res, err);
+        return;
+      }
     }
     res.json({
       dashboard: buildPlannerDashboard(authUser.uid, state.emergencyPause),
@@ -3162,7 +3803,7 @@ async function startServer(): Promise<void> {
     res.json({ stats: computeTaskStatistics(req.authUser!.uid) });
   });
 
-  app.post('/api/tasks', requireVerifiedAuth, (req, res) => {
+  app.post('/api/tasks', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3199,6 +3840,7 @@ async function startServer(): Promise<void> {
       });
 
       if (!created.duplicate) {
+        await persistPlannerTask(authUser.uid, created.task);
         appendUserActivityLog(
           authUser.uid,
           'preferences',
@@ -3218,7 +3860,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.patch('/api/tasks/:taskId', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/tasks/:taskId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3233,6 +3875,7 @@ async function startServer(): Promise<void> {
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const task = updateTask(authUser.uid, req.params.taskId, body);
+      await persistPlannerTask(authUser.uid, task);
       res.json({
         task,
         stats: computeTaskStatistics(authUser.uid),
@@ -3243,7 +3886,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/tasks/:taskId/complete', requireVerifiedAuth, (req, res) => {
+  app.post('/api/tasks/:taskId/complete', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3256,6 +3899,8 @@ async function startServer(): Promise<void> {
 
     try {
       const outcome = completeTask(authUser.uid, req.params.taskId);
+      await persistPlannerTask(authUser.uid, outcome.completedTask);
+      if (outcome.nextOccurrence) await persistPlannerTask(authUser.uid, outcome.nextOccurrence);
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -3275,7 +3920,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.delete('/api/tasks/:taskId', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/tasks/:taskId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3289,6 +3934,12 @@ async function startServer(): Promise<void> {
     const deleted = deleteTask(authUser.uid, req.params.taskId);
     if (!deleted) {
       res.status(404).json({ error: 'Task not found.', code: 'TASK_NOT_FOUND' });
+      return;
+    }
+    try {
+      await deletePersistedPlannerTask(authUser.uid, req.params.taskId);
+    } catch (err) {
+      sendAiError(res, err);
       return;
     }
     res.json({
@@ -3306,7 +3957,7 @@ async function startServer(): Promise<void> {
     });
   });
 
-  app.post('/api/reminders', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3341,6 +3992,7 @@ async function startServer(): Promise<void> {
       });
 
       if (!created.duplicate) {
+        await persistPlannerReminder(authUser.uid, created.reminder);
         appendUserActivityLog(
           authUser.uid,
           'preferences',
@@ -3359,9 +4011,19 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/reminders/reconcile', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/reconcile', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
+    if (process.env.VERCEL === '1') {
+      try {
+        const persistedPause = await getOrInitializeEmergencyPause(authUser.uid);
+        state.emergencyPause = persistedPause.emergencyPause;
+        state.emergencyPauseUpdatedAt = persistedPause.emergencyPauseUpdatedAt;
+      } catch {
+        res.status(503).json({ error: 'Security settings are temporarily unavailable.', code: 'SECURITY_SETTINGS_UNAVAILABLE' });
+        return;
+      }
+    }
     const body = (req.body ?? {}) as Record<string, unknown>;
     const permissionGranted =
       typeof body.permissionGranted === 'boolean' ? body.permissionGranted : undefined;
@@ -3370,6 +4032,19 @@ async function startServer(): Promise<void> {
       emergencyPaused: state.emergencyPause,
       permissionGranted,
     });
+    try {
+      const changedReminders = [
+        ...outcome.triggeredNow,
+        ...outcome.missedCatchups,
+        ...outcome.spawnedRecurrences,
+      ];
+      for (const reminder of changedReminders) {
+        await persistPlannerReminder(authUser.uid, reminder);
+      }
+    } catch (err) {
+      sendAiError(res, err);
+      return;
+    }
     res.json({
       ...outcome,
       reminders: listReminders(authUser.uid, { filter: 'all' }),
@@ -3377,7 +4052,7 @@ async function startServer(): Promise<void> {
     });
   });
 
-  app.patch('/api/reminders/:reminderId', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/reminders/:reminderId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3392,13 +4067,14 @@ async function startServer(): Promise<void> {
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const reminder = updateReminder(authUser.uid, req.params.reminderId, body);
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/snooze', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/snooze', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3416,13 +4092,14 @@ async function startServer(): Promise<void> {
         req.params.reminderId,
         Number(body.minutes ?? 15),
       );
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/reschedule', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/reschedule', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3442,13 +4119,14 @@ async function startServer(): Promise<void> {
         body.scheduledTime,
         body.timezone,
       );
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/complete', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/complete', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3461,13 +4139,15 @@ async function startServer(): Promise<void> {
 
     try {
       const outcome = completeReminder(authUser.uid, req.params.reminderId);
+      await persistPlannerReminder(authUser.uid, outcome.completedReminder);
+      if (outcome.nextOccurrence) await persistPlannerReminder(authUser.uid, outcome.nextOccurrence);
       res.json({ ...outcome, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/reminders/:reminderId/delivery-status', requireVerifiedAuth, (req, res) => {
+  app.post('/api/reminders/:reminderId/delivery-status', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const ds = body.deliveryStatus as ReminderDeliveryStatus;
@@ -3486,13 +4166,14 @@ async function startServer(): Promise<void> {
 
     try {
       const reminder = updateReminderDeliveryStatus(authUser.uid, req.params.reminderId, ds);
+      await persistPlannerReminder(authUser.uid, reminder);
       res.json({ reminder });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.delete('/api/reminders/:reminderId', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/reminders/:reminderId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3508,7 +4189,141 @@ async function startServer(): Promise<void> {
       res.status(404).json({ error: 'Reminder not found.', code: 'REMINDER_NOT_FOUND' });
       return;
     }
+    try {
+      await deletePersistedPlannerReminder(authUser.uid, req.params.reminderId);
+    } catch (err) {
+      sendAiError(res, err);
+      return;
+    }
     res.json({ deleted: true, status: buildSystemStatus(authUser) });
+  });
+
+  app.post('/api/automations/reconcile', requireVerifiedAuth, async (req, res) => {
+    const authUser = req.authUser!;
+    const state = getUserState(authUser.uid);
+    if (state.emergencyPause) {
+      res.status(423).json({ error: 'Emergency Pause is active. Scheduled automations remain paused.', code: 'EMERGENCY_PAUSE_ACTIVE' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const dueRules = listAutomationRules(authUser.uid)
+      .filter((rule) => isAutomationScheduleDue(rule, nowMs))
+      .slice(0, 25);
+    const outcomes: Array<{ ruleId: string; status: string; reason?: string }> = [];
+
+    for (const rule of dueRules) {
+      if (rule.actionType === 'prepare_whatsapp_reply_draft') {
+        outcomes.push({
+          ruleId: rule.id,
+          status: 'blocked_unsafe_scheduled_action',
+          reason: 'Scheduled rules require a source message event before preparing a WhatsApp reply.',
+        });
+        continue;
+      }
+      const localDate = getLocalDateAndTime(nowMs, rule.timezone).date;
+      const maxAttempts = Math.max(1, Math.min(6, rule.maxRetries + 1));
+      let claim;
+      try {
+        claim = await claimAutomationOccurrence({
+          uid: authUser.uid,
+          ruleId: rule.id,
+          occurrenceKey: localDate,
+          workerId: `api-${process.env.VERCEL_REGION || 'server'}`,
+          nowMs,
+          maxAttempts,
+        });
+      } catch (err) {
+        outcomes.push({ ruleId: rule.id, status: 'claim_failed', reason: err instanceof Error ? err.message : 'Lease claim failed.' });
+        continue;
+      }
+
+      if (!claim.claimed || !claim.workerToken) {
+        outcomes.push({ ruleId: rule.id, status: claim.reason });
+        continue;
+      }
+
+      let persistedPause;
+      try {
+        persistedPause = await readPersistedEmergencyPause(authUser.uid);
+      } catch {
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 60_000, errorMessage: 'Emergency Pause state could not be verified.' },
+        });
+        res.status(503).json({ error: 'Could not verify Emergency Pause. Scheduled execution failed closed.', code: 'EMERGENCY_PAUSE_UNAVAILABLE' });
+        return;
+      }
+      if (!persistedPause || persistedPause.emergencyPause || getUserState(authUser.uid).emergencyPause) {
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: { state: 'retryable', nextAttemptAtMs: nowMs + 60_000, errorMessage: 'Emergency Pause is active or could not be verified.' },
+        });
+        outcomes.push({ ruleId: rule.id, status: 'skipped_paused' });
+        continue;
+      }
+
+      try {
+        const execution = executeAutomationRule({
+          uid: authUser.uid,
+          ruleId: rule.id,
+          emergencyPaused: false,
+          sourceEntityId: `scheduled:${localDate}`,
+          nowMs,
+        });
+
+        // Persist entities created by scheduled actions before settling the lease.
+        // The stable action dedup key prevents a retry from creating duplicates
+        // if a later execution-history write fails.
+        if (execution.createdEntityId && rule.actionType === 'create_followup_task') {
+          const createdTask = listTasks(authUser.uid, { status: 'all' })
+            .find((task) => task.id === execution.createdEntityId);
+          if (!createdTask) {
+            throw new PlannerError('Scheduled task could not be loaded for persistence.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+          }
+          await persistPlannerTask(authUser.uid, createdTask);
+        } else if (execution.createdEntityId && rule.actionType === 'create_smart_reminder') {
+          const createdReminder = listReminders(authUser.uid, { filter: 'all' })
+            .find((reminder) => reminder.id === execution.createdEntityId);
+          if (!createdReminder) {
+            throw new PlannerError('Scheduled reminder could not be loaded for persistence.', 503, 'PLANNER_PERSISTENCE_UNAVAILABLE');
+          }
+          await persistPlannerReminder(authUser.uid, createdReminder);
+        }
+
+        await persistAutomationExecution(authUser.uid, execution);
+        const updatedRule = listAutomationRules(authUser.uid).find((item) => item.id === rule.id);
+        if (updatedRule) await persistAutomationRule(authUser.uid, updatedRule);
+        const retrying = execution.status === 'retrying';
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: retrying
+            ? { state: 'retryable', nextAttemptAtMs: nowMs + Math.min(30 * 24 * 60 * 60_000, 60_000 * 2 ** Math.max(0, claim.attemptNumber - 1)), errorMessage: execution.errorMessage }
+            : { state: execution.status === 'failed' ? 'failed' : 'completed', errorMessage: execution.errorMessage },
+        });
+        outcomes.push({ ruleId: rule.id, status: execution.status });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Scheduled automation execution failed.';
+        const exhausted = claim.attemptNumber >= maxAttempts;
+        await settleAutomationOccurrence({
+          uid: authUser.uid,
+          leaseId: claim.leaseId,
+          workerToken: claim.workerToken,
+          settlement: exhausted
+            ? { state: 'failed', errorMessage: message }
+            : { state: 'retryable', nextAttemptAtMs: nowMs + Math.min(30 * 24 * 60 * 60_000, 60_000 * 2 ** Math.max(0, claim.attemptNumber - 1)), errorMessage: message },
+        });
+        outcomes.push({ ruleId: rule.id, status: exhausted ? 'failed' : 'retrying', reason: message.slice(0, 200) });
+      }
+    }
+
+    res.json({ checked: dueRules.length, outcomes, serverTime: new Date(nowMs).toISOString() });
   });
 
   app.get('/api/automations', requireVerifiedAuth, (req, res) => {
@@ -3527,7 +4342,7 @@ async function startServer(): Promise<void> {
     });
   });
 
-  app.post('/api/automations', requireVerifiedAuth, (req, res) => {
+  app.post('/api/automations', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3545,6 +4360,7 @@ async function startServer(): Promise<void> {
         authUser.uid,
         body as Parameters<typeof createAutomationRule>[1],
       );
+      await persistAutomationRule(authUser.uid, rule);
       appendUserActivityLog(
         authUser.uid,
         'preferences',
@@ -3558,7 +4374,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.patch('/api/automations/:ruleId', requireVerifiedAuth, (req, res) => {
+  app.patch('/api/automations/:ruleId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3573,13 +4389,14 @@ async function startServer(): Promise<void> {
     try {
       assertNoForgedOwnerField(body, authUser.uid);
       const rule = updateAutomationRule(authUser.uid, req.params.ruleId, body);
+      await persistAutomationRule(authUser.uid, rule);
       res.json({ rule, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/automations/:ruleId/toggle', requireVerifiedAuth, (req, res) => {
+  app.post('/api/automations/:ruleId/toggle', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3598,13 +4415,14 @@ async function startServer(): Promise<void> {
 
     try {
       const rule = toggleAutomationRule(authUser.uid, req.params.ruleId, body.enabled);
+      await persistAutomationRule(authUser.uid, rule);
       res.json({ rule, status: buildSystemStatus(authUser) });
     } catch (err) {
       sendAiError(res, err);
     }
   });
 
-  app.post('/api/automations/:ruleId/run', requireVerifiedAuth, (req, res) => {
+  app.post('/api/automations/:ruleId/run', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -3620,6 +4438,12 @@ async function startServer(): Promise<void> {
         emergencyPaused: true,
         sourceEvent,
       });
+      try {
+        await persistAutomationExecution(authUser.uid, execution);
+      } catch (err) {
+        sendAiError(res, err);
+        return;
+      }
       res.status(423).json({
         error: 'Emergency Pause is active. Automation execution blocked and logged.',
         code: 'EMERGENCY_PAUSE_ACTIVE',
@@ -3641,6 +4465,9 @@ async function startServer(): Promise<void> {
             draftText,
           })?.id ?? null,
       });
+      await persistAutomationExecution(authUser.uid, execution);
+      const updatedRule = listAutomationRules(authUser.uid).find((rule) => rule.id === req.params.ruleId);
+      if (updatedRule) await persistAutomationRule(authUser.uid, updatedRule);
       appendUserActivityLog(
         authUser.uid,
         'ai',
@@ -3659,7 +4486,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.delete('/api/automations/:ruleId', requireVerifiedAuth, (req, res) => {
+  app.delete('/api/automations/:ruleId', requireVerifiedAuth, async (req, res) => {
     const authUser = req.authUser!;
     const state = getUserState(authUser.uid);
     if (state.emergencyPause) {
@@ -3675,34 +4502,56 @@ async function startServer(): Promise<void> {
       res.status(404).json({ error: 'Automation rule not found.', code: 'RULE_NOT_FOUND' });
       return;
     }
+    try {
+      await deletePersistedAutomationRule(authUser.uid, req.params.ruleId);
+    } catch (err) {
+      sendAiError(res, err);
+      return;
+    }
     res.json({ deleted: true, status: buildSystemStatus(authUser) });
   });
 
-  startBackgroundPlannerScheduler({
-    isEmergencyPaused: (uid) => getUserState(uid).emergencyPause,
-  });
-
-  if (IS_PRODUCTION) {
-    const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+  if (options.startScheduler !== false) {
+    startBackgroundPlannerScheduler({
+      isEmergencyPaused: (uid) => getUserState(uid).emergencyPause,
     });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
   }
 
+  if (options.serveFrontend !== false) {
+    if (IS_PRODUCTION) {
+      const distDir = path.join(__dirname, 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
+  }
+
+  return app;
+}
+
+const isDirectExecution =
+  Boolean(process.argv[1]) &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1] as string);
+
+// Vercel detects the root server.ts entrypoint and serves this exported Express
+// app as one function. Local execution keeps the existing listener + scheduler.
+const app = await createApp({
+  startScheduler: isDirectExecution,
+  serveFrontend: isDirectExecution,
+});
+
+export default app;
+
+if (isDirectExecution) {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`WhatsApp Personal AI server listening on http://0.0.0.0:${PORT}`);
   });
 }
-
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});

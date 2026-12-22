@@ -7,9 +7,9 @@ import type { PhaseStatusRecord } from '../types/system';
  *
  * Truthfulness rules:
  * - Web & Backend phases executed and verified at runtime are marked Accepted / Tested / Build Verified.
- * - Android companion modules edited in this workspace are honestly reported as Implemented
- *   (Static Inspection Only — APK build & unit execution require JDK/Gradle/Android SDK in GitHub Actions CI).
- * - Future phases (9, 10) remain strictly Planned with zero placeholder automation writes.
+ * - Android phases remain Implemented until real-device acceptance; Windows GitHub Actions
+ *   unit tests and Debug APK assembly are CI evidence, not proof of device runtime behavior.
+ * - Phase 9 remains Partial/Planned until authenticated Web + Android E2E acceptance; Phase 10 remains Planned.
  */
 export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
   {
@@ -101,7 +101,7 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
     backendStatus: 'Tested',
     androidStatus: 'Implemented',
     verificationScope:
-      'Web/Backend + Cloud TTS Runtime Tested; Android Kotlin Static Inspection (GitHub Actions CI for APK)',
+      'Web/Backend + Cloud TTS Runtime Tested; Android Windows CI Build + JUnit4 Unit Tests Passed; Real-Device Runtime Not Yet Verified',
     summary:
       'Kotlin + Jetpack Compose companion with single-use pairing codes, device revocation, WhatsApp-only NotificationListenerService, RemoteInput reply, and Gemini Cloud Urdu TTS.',
     deliverables: [
@@ -118,7 +118,7 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
     backendStatus: 'Tested',
     androidStatus: 'Implemented',
     verificationScope:
-      'Web/Backend Runtime Tested; Android Phase 7 Kotlin & JUnit4 Static Inspection (GitHub Actions CI for APK)',
+      'Web/Backend Runtime Tested; Android Windows CI JUnit4 Unit Tests + Debug APK Assembly Passed; Real-Device Runtime Pending',
     summary:
       'WhatsApp notification triage, missed-call intelligence, approval-gated Smart Reply drafting, confirmation-only suggestion cards, strict free-only 5-provider AI routing (Gemini 4 Hydrogen + Groq + SambaNova Cloud + Cloudflare + OpenRouter :free, paid & removed providers blocked), clean TTS speech normalization, and unified 12-theme Luxury Design System.',
     deliverables: [
@@ -137,7 +137,7 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
     backendStatus: 'Tested',
     androidStatus: 'Implemented',
     verificationScope:
-      'Web/Backend + Firestore Rules Runtime Tested; Android Phase 8 Kotlin & JUnit4 Static Inspection (GitHub Actions CI for APK)',
+      'Web/Backend + Firestore Rules Runtime Tested; Android Windows CI JUnit4 Unit Tests + Debug APK Assembly Passed; Real-Device Runtime Pending',
     summary:
       'Full Tasks management, timezone-aware smart reminders with snooze/reschedule/catch-up, approval-gated automation rules & execution history, Emergency Pause enforcement, multilingual NL commands (English/Urdu/Roman Urdu), WhatsApp-to-Task/Reminder conversion, and 12 animated Luxury Gradient Themes.',
     deliverables: [
@@ -150,13 +150,13 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
   {
     phase: 9,
     title: 'Contact Intelligence & End-to-End Reply Orchestration',
-    status: 'Planned',
-    webStatus: 'Planned',
-    backendStatus: 'Planned',
-    androidStatus: 'Planned',
-    verificationScope: 'Planned — Not Implemented Yet',
+    status: 'In Progress',
+    webStatus: 'Implemented',
+    backendStatus: 'Implemented',
+    androidStatus: 'Implemented',
+    verificationScope: 'Partial security implementation and CI tests verified; authenticated Web + Android E2E acceptance pending',
     summary:
-      'Full individual contact directory automation policies, unknown-sender authorization workflows, and cross-device Android reply execution orchestration.',
+      'Complete contact authorization policies, unknown-sender workflows, and cross-device Android reply orchestration remain in progress; existing trust controls and persisted approval gates are not yet end-to-end accepted.',
     deliverables: [
       'Individual contact authorization rules and unknown contact policies',
       'Automated RemoteInput inline reply and Android intent fallback orchestration',
@@ -179,7 +179,7 @@ export const PHASE_STATUS_REGISTRY: PhaseStatusRecord[] = [
   },
 ];
 
-export const CURRENT_ACTIVE_PHASE = 8;
+export const CURRENT_ACTIVE_PHASE = 9;
 
 export function getPhaseStatusRecord(phase: number): PhaseStatusRecord | undefined {
   return PHASE_STATUS_REGISTRY.find((p) => p.phase === phase);

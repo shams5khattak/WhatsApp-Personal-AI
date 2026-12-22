@@ -17,8 +17,8 @@ android {
         versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Default backend origin can be overridden cleanly on the Pairing & Setup screen.
-        buildConfigField("String", "DEFAULT_BACKEND_URL", "\"https://ais-dev-64boqlv3wgjqlmnoty5v62-235028579549.asia-southeast1.run.app\"")
+        // Intentionally blank until a verified public backend is configured on Pairing & Setup.
+        buildConfigField("String", "DEFAULT_BACKEND_URL", "\"\"")
     }
 
     buildTypes {
@@ -59,6 +59,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)

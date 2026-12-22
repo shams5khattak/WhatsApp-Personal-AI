@@ -4,6 +4,13 @@ import android.app.Application
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.whatsapppersonalai.companion.data.reminders.AutomationReconcileWorker
+import java.util.concurrent.TimeUnit
 
 class WhatsAppPersonalAiApp : Application() {
     override fun onCreate() {
@@ -14,6 +21,7 @@ class WhatsAppPersonalAiApp : Application() {
 
         if (existingDefaultApp != null) {
             Log.i(TAG, "Default Firebase app is already initialized.")
+            enqueueAutomationReconciliation()
             return
         }
 
@@ -30,6 +38,23 @@ class WhatsAppPersonalAiApp : Application() {
         }
 
         Log.i(TAG, "Default Firebase app initialized successfully for project ${initializedApp.options.projectId}.")
+        enqueueAutomationReconciliation()
+    }
+
+    private fun enqueueAutomationReconciliation() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<AutomationReconcileWorker>(
+            15, TimeUnit.MINUTES,
+        )
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "whatsapp_personal_ai_scheduled_automation_reconcile",
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
     }
 
     private fun requiredFirebaseString(resourceName: String): String {

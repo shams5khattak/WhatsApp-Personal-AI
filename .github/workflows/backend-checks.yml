@@ -1,0 +1,87 @@
+name: Backend and Web Verification
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - deploy/vercel-compatibility-audit
+    paths:
+      - "server/**"
+      - "src/**"
+      - "server.ts"
+      - "api/**"
+      - "vercel.json"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - "firebase-applet-config.json"
+      - "firestore.rules"
+      - "firestore.rules.test.ts"
+      - "firestore.rules.emulator.test.mjs"
+      - "firebase.json"
+      - ".github/workflows/backend-checks.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "src/**"
+      - "server.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - "firebase-applet-config.json"
+      - "firestore.rules"
+      - "firestore.rules.test.ts"
+      - "firestore.rules.emulator.test.mjs"
+      - "firebase.json"
+      - ".github/workflows/backend-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: TypeScript and Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install temporary Firebase Emulator test tools
+        run: npm install --no-save --package-lock=false --legacy-peer-deps @firebase/rules-unit-testing@5.0.2 firebase-tools
+
+      - name: Run actual Firestore Emulator security tests
+        run: npx firebase emulators:exec --only firestore --project demo-whatsapp-personal-ai "node --test firestore.rules.emulator.test.mjs"
+
+      - name: Backend unit tests
+        run: npm test
+
+      - name: TypeScript validation
+        run: npm run lint
+
+      - name: Production web build
+        run: npm run build
+
+      - name: Confirm named Firestore database configuration
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config = JSON.parse(fs.readFileSync('firebase-applet-config.json', 'utf8'));
+          if (!config.projectId || !config.firestoreDatabaseId) {
+            throw new Error('Firebase projectId or named Firestore database ID is missing.');
+          }
+          console.log('Firebase project and named database identifiers are present.');
+          NODE
