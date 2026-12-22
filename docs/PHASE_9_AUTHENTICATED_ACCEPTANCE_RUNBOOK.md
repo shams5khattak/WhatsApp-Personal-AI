@@ -77,3 +77,11 @@ Do not merge the Draft PR, deploy, enable billing, publish/release the APK, or c
 - Android Windows PR CI [run 50897144299](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50897144299): **passed** (unit tests, Debug APK assembly, and artifact/report uploads).
 - Android artifacts uploaded: `whatsapp-personal-ai-debug-apk` (22,884,163 bytes) and `android-build-logs-and-test-reports` (22,733 bytes). Not downloaded, installed, or released.
 - These are automated CI checks, not live authenticated acceptance. P9-01 through P9-14 still require the documented test evidence. Phase 9 remains **In Progress**; Phase 10 remains **Planned**.
+
+
+### Latest legacy-contact consent regression CI (2026-12-22)
+
+- Commit `57c752fe65b1d3013a99ae3095d72bd83496ef2d` adds fail-closed filtering for legacy persisted contacts whose approval or memory-consent field is missing. Such contacts and their memories are excluded from the trusted memory scope.
+- Backend/Web PR CI [run 50971727581](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727581): **passed** — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build, and named Firestore database configuration.
+- Android Windows PR CI [run 50971727467](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50971727467): **passed** — Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact/report uploads.
+- This is automated CI evidence only. Live authenticated acceptance and physical-device WhatsApp notification/RemoteInput tests remain outstanding. P9-01 through P9-14 are not marked complete; Phase 9 remains **In Progress** and Phase 10 **Planned**.
