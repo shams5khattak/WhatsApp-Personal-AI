@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 const projectId = 'demo-whatsapp-personal-ai';
 let testEnv;
@@ -267,4 +267,42 @@ test('actual Firestore rules reject updating existing contact memories after con
     memoryContent: 'Updated after approval was revoked.',
     updatedAt: serverTimestamp()
   }));
+});
+
+
+test('actual Firestore rules restrict contact and contact-memory deletion to their verified owner', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, 'contacts/owner_a_contact'), {
+      ownerId: 'userA',
+      displayName: 'Owner A Contact',
+      contactType: 'personal',
+      approved: true,
+      memoryEnabled: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    await setDoc(doc(adminDb, 'contactMemories/owner_a_memory'), {
+      ownerId: 'userA',
+      contactId: 'owner_a_contact',
+      category: 'communication_preferences',
+      memoryTitle: 'Preferred language',
+      memoryContent: 'Prefers Roman Urdu.',
+      sourceEventIds: [],
+      confidence: 0.9,
+      importance: 'medium',
+      status: 'approved',
+      userApproved: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+  });
+
+  const otherUserDb = testEnv.authenticatedContext('userB', { email_verified: true }).firestore();
+  await assertFails(deleteDoc(doc(otherUserDb, 'contacts/owner_a_contact')));
+  await assertFails(deleteDoc(doc(otherUserDb, 'contactMemories/owner_a_memory')));
+
+  const ownerDb = testEnv.authenticatedContext('userA', { email_verified: true }).firestore();
+  await assertSucceeds(deleteDoc(doc(ownerDb, 'contactMemories/owner_a_memory')));
+  await assertSucceeds(deleteDoc(doc(ownerDb, 'contacts/owner_a_contact')));
 });
