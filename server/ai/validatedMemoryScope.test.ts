@@ -198,9 +198,5 @@ test('revoking contact memory consent removes all previously approved memories f
   );
 
   assert.deepEqual(result.contacts, []);
-  assert.deepEqual(result.memories, []);
-  assert.equal(
-    result.memories.some((memory) => memory.id === previouslyApprovedMemory.id),
-    false,
-  );
+  assert.equal(result.memories.length, 0);
 });
