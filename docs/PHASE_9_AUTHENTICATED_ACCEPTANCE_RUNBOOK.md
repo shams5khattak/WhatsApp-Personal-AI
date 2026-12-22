@@ -127,3 +127,12 @@ This is a source-level audit only. It does not mark any P9 acceptance row as pas
 - Added a service-level regression test for the case where contact approval remains true but `memoryEnabled` is false while previously approved memory records still exist. Retrieval must report disabled and return zero memory IDs, no prompt block, and no matched memories.
 - The Contact Memory UI intentionally retains owner-visible saved memories while memory consent is off, so users can review, delete individual entries, or clear all entries for that contact. Turning memory off prevents AI use; it does not automatically delete stored records.
 - Test commit: `ff9958fab55baf6c82bc91d5c86a3f7198399a94`. Exact-commit CI is pending.
+
+
+### Contact and contact-memory deletion ownership test (2026-12-22)
+
+- Added emulator coverage proving another verified account cannot delete a contact or contact-memory document owned by a different account, while the owner can delete both.
+- Source review confirms owner-only delete rules for both collections; memory create/update additionally requires persisted contact ownership, approval, and memory consent.
+- Test commit: b8a76fa91fc62d1676c838e9992679d0c8245f64.
+- Passing PR checks: [Backend/Web run #488](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50977790416), [Android run #181](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50977790532).
+- These emulator/CI checks do not replace live authenticated Firestore and real-device acceptance.
