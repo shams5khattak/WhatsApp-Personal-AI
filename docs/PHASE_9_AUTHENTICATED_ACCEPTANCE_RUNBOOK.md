@@ -106,3 +106,11 @@ This is a source-level audit only. It does not mark any P9 acceptance row as pas
 - Added regression cases for missing flags, one flag enabled at a time, malformed string/numeric values, and explicit approval plus consent.
 - Code commits: `f0a58b8b7b5840ac309bae5d7334eff7ffc08dbe`, `a12f4c2116919e50859fae06371f317e29917f85`, `3403bcd748d66842079fb56bfdecd3b18facbe7a`.
 - Exact-commit CI verification is pending. The test is added but not yet reported as passing.
+
+
+### Consent revocation regression (2026-12-22)
+
+- Added a dedicated test that models a previously approved memory after its contact's memory consent is turned off. Expected behavior: the contact and every linked existing memory are excluded from the trusted AI context.
+- The current implementation filters AI context from persisted contact consent and the production memory search/validation routes reject revoked consent. Firestore rules also prevent creating/updating contact memories without active consent.
+- Important distinction: revocation excludes existing memories from AI use; it does not automatically erase the stored documents. Firestore owner read rules still permit direct reads of the owner's memory documents. This acceptance case verifies AI-context exclusion, not data deletion.
+- Test commit: `d7219b2283fee55655663fcc856ab87063e03328`. CI verification is pending.
