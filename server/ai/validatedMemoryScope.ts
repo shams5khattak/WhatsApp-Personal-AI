@@ -12,7 +12,10 @@ export function buildTrustedPersistedMemoryScope(
   persistedMemories: Array<ContactMemoryRecord & { id: string }>,
 ): FunctionMemoryScope {
   const trustedContacts = persistedContacts.filter(
-    (contact) => contact.ownerId === verifiedUid && contact.approved === true,
+    (contact) =>
+      contact.ownerId === verifiedUid &&
+      contact.approved === true &&
+      contact.memoryEnabled === true,
   );
   const trustedContactsById = new Map(trustedContacts.map((contact) => [contact.id, contact]));
   const trustedMemories = persistedMemories.filter(
