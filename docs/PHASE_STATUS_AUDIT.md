@@ -70,3 +70,13 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - **Android PR:** [run 50895980054](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50895980054) — passed, including Windows Android unit tests and Debug APK assembly.
 - Android Actions artifacts: `whatsapp-personal-ai-debug-apk` (22,884,160 bytes) and `android-build-logs-and-test-reports` (22,811 bytes); artifacts are uploaded, not downloaded, installed, or released.
 - These CI results do not close live Firebase authentication, Vercel deployment configuration, or physical-device Phase 9 acceptance.
+
+
+### Latest persisted memory validation/search hardening (2026-12-22)
+
+- Commit `30ed04ac95465671c3c23fc9dcd59b537636c043` extends canonical Firestore trust enforcement to `POST /api/memories/validate` and `POST /api/memories/search` in the Vercel production path.
+- Both routes now resolve the contact from the authenticated owner's persisted `contacts` collection and require persisted approval plus memory consent. Validation loads duplicate/conflict candidates from the owner's persisted `contactMemories` collection; search reads persisted owner-scoped memories filtered to the canonical contact. Client-supplied memory arrays remain limited to the local development path.
+- Backend/Web PR CI [run 50897144162](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50897144162): **passed** — Firestore Emulator security tests, backend unit tests, TypeScript validation, production web build, and named Firestore database configuration.
+- Android Windows PR CI [run 50897144299](https://github.com/shams5khattak/WhatsApp-Personal-AI/actions/runs/50897144299): **passed** — Gradle wrapper validation, Android unit tests, Debug APK assembly, and artifact/report uploads.
+- Android Actions artifacts: `whatsapp-personal-ai-debug-apk` (22,884,163 bytes) and `android-build-logs-and-test-reports` (22,733 bytes). Uploaded only; not downloaded, installed, or released.
+- CI success does not prove live Firebase sign-in, deployed Vercel behavior, or physical-device acceptance. Phase 9 remains in progress; Phase 10 remains planned.
