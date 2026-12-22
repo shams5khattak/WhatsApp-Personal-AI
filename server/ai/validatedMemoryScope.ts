@@ -46,3 +46,14 @@ export function isEligibleForMemoryExtraction(
     contact.approved === true &&
     contact.memoryEnabled === true;
 }
+
+/** Missing or malformed trust flags must never imply user approval or memory consent. */
+export function normalizeIncomingContactConsent(raw: Record<string, unknown>): {
+  approved: boolean;
+  memoryEnabled: boolean;
+} {
+  return {
+    approved: raw.approved === true,
+    memoryEnabled: raw.memoryEnabled === true,
+  };
+}
