@@ -122,3 +122,10 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - Added an explicit regression test for a previously approved memory after its contact's `memoryEnabled` flag is revoked. It asserts that both the contact and its existing memory are absent from the AI memory scope.
 - This is logical exclusion, not deletion: existing memory documents remain stored unless separately deleted. Direct owner reads of Firestore `contactMemories` are still permitted by the current read rules; the audited guarantee is that these records do not enter production AI context or the protected memory search/validation endpoints while consent is revoked.
 - Test commit: `d7219b2283fee55655663fcc856ab87063e03328`. Exact-commit CI is pending.
+
+
+### Consent revocation CI correction (2026-12-22)
+
+- The first workflow for revocation-test commit `d7219b2283fee55655663fcc856ab87063e03328` passed Firestore Emulator security tests and all 96 backend unit tests, but TypeScript validation failed on a redundant `Array.some()` assertion after the assertion library narrowed the already-empty array to `never[]`.
+- Corrected the test to assert `result.memories.length === 0`; this preserves the intended check that no previously approved memory remains in the trusted scope without the invalid narrowed access.
+- Correction commit: `67a552c8b53e366b6fcd87e8bbd70c23ea93e5cd`. Exact-commit CI is pending.
