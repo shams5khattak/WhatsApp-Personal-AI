@@ -105,3 +105,11 @@ All three workflows completed successfully for commit `a02cf0aa50712c50bda6b5c79
 - Commit `c6bf5bc513cfe00dcfe14e50e657dba732eb7e85` changes `sanitizeIncomingContact()` so a missing/non-boolean `memoryEnabled` field defaults to `false`, not `true`. Explicit consent is therefore required; incomplete/legacy client contact payloads do not silently opt in.
 - This is a defense-in-depth sanitizer default. It does not replace the production API's canonical persisted-contact check, and it does not automatically migrate or rewrite existing Firestore records.
 - CI for this exact commit was not yet available at the time of this documentation update. Do not treat this change as CI-verified until the workflow runs pass.
+
+
+### Contact-consent sanitizer regression coverage (2026-12-22)
+
+- Commit `f0a58b8b7b5840ac309bae5d7334eff7ffc08dbe` extracts incoming contact consent normalization into the testable `normalizeIncomingContactConsent()` helper. Only literal boolean `true` is accepted for `approved` and `memoryEnabled`; missing, string, numeric, or other malformed values fail closed.
+- Commit `a12f4c2116919e50859fae06371f317e29917f85` adds focused unit coverage for missing fields, each flag independently enabled, malformed values, and both flags explicitly enabled.
+- Commit `3403bcd748d66842079fb56bfdecd3b18facbe7a` wires the tested normalizer into `sanitizeIncomingContact()`.
+- CI for the resulting code commit is pending; do not treat the regression test as passed until the exact commit's backend workflow succeeds.
